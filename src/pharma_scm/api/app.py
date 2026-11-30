@@ -70,22 +70,36 @@ def make_real_agent(memo_store=None):
     """진짜 에이전트를 만들어 호출 함수 fn(question, callbacks, session_id=None, user_id=None)를 돌려줌.
 
     규정 검색 색인도 여기서 읽어 둠. 색인이 없거나 문서와 맞지 않으면 첫 요청이 아니라 서버 시작에서 실패.
-    memo_store가 있으면 기억 그래프(S2 요약 + 사용자 메모, Postgres 체크포인터)도 만듦.
+    memo_store가 있으면(기억 켜짐) 모든 요청에 사용자 메모를 붙임.
+    - session_id 없음: 메모만(이전 턴 없음). 기록은 요청이 끝나면 지움
+    - session_id 있음: 메모 + 같은 세션의 이전 턴(S2 요약, Postgres 체크포인터)
     """
     sop_index()
     graph = build_graph()
-    mem_graph = None
+    mem_graph = memo_graph = None
     if memo_store is not None:
+        import uuid
+
+        from langgraph.checkpoint.memory import InMemorySaver
+
         from ..agent.memory import ask_turn, build_memory_graph
         from ..agent.memory_db import open_checkpointer
 
         saver, _pool = open_checkpointer()  # 서버 수명 동안 열어 둠
         mem_graph = build_memory_graph("S2", memo_store, checkpointer=saver)
+        memo_saver = InMemorySaver()
+        memo_graph = build_memory_graph("S0", memo_store, checkpointer=memo_saver)
 
     def fn(q, cb, session_id=None, user_id=None):
-        if session_id is not None and mem_graph is not None:
-            # 세션은 API 키별로 나눔: 다른 키가 같은 session_id를 써도 남의 기록을 이어 받지 못함
-            return ask_turn(mem_graph, q, f"{user_id}:{session_id}", user_id, callbacks=cb)
+        if user_id is not None and mem_graph is not None:
+            if session_id is not None:
+                # 세션은 API 키별로 나눔: 다른 키가 같은 session_id를 써도 남의 기록을 이어 받지 못함
+                return ask_turn(mem_graph, q, f"{user_id}:{session_id}", user_id, callbacks=cb)
+            tid = f"{user_id}:once-{uuid.uuid4().hex}"
+            try:
+                return ask_turn(memo_graph, q, tid, user_id, callbacks=cb)
+            finally:
+                memo_saver.delete_thread(tid)
         # 요청 ID(contextvar, to_thread로 스레드에 복사됨)로 트레이스 ID를 만들어 로그와 트레이스를 이음.
         return ask(q, graph, callbacks=cb,
                    trace={"name": "api_ask", "external_id": request_id_var.get(), "tags": ["api"],
@@ -110,7 +124,7 @@ class AgentRunner:
         return self._fn
 
     def run(self, question, callbacks, session_id=None, user_id=None):
-        if session_id is None:
+        if session_id is None and user_id is None:
             return self.get()(question, callbacks)
         return self.get()(question, callbacks, session_id=session_id, user_id=user_id)
 
@@ -217,7 +231,9 @@ def create_app(settings, agent_factory=None, ready_checks=None, memo_store=None)
 
         async def run():
             async with sem:
-                return await asyncio.to_thread(agent.run, body.question, [cb], body.session_id, key_id)
+                # 기억이 켜져 있으면 사용자(API 키 해시)를 넘겨 메모를 붙임
+                uid = key_id if memo_store is not None else None
+                return await asyncio.to_thread(agent.run, body.question, [cb], body.session_id, uid)
 
         try:
             result = await asyncio.wait_for(run(), settings.ask_timeout_s)

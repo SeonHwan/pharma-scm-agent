@@ -138,10 +138,18 @@ def test_session_id_passes_key_scoped_user_and_is_echoed():
     assert s1 == s2 == "abc-1" and u1 != u2 and len(u1) == 8  # 사용자 = API 키 해시
 
 
-def test_no_session_id_keeps_stateless_call():
+def test_no_session_id_still_passes_user_for_memo():
     c, seen, _ = make_mem()
     assert c.post("/ask", json={"question": "q"}, headers=KEY).status_code == 200
-    assert seen == [(None, None)]
+    assert seen[0][0] is None and len(seen[0][1]) == 8
+
+
+def test_memory_disabled_keeps_old_two_arg_call():
+    calls = []
+    s = Settings(api_keys=("test-key-1",))
+    app = create_app(s, agent_factory=lambda: (lambda q, cb: calls.append(q) or ok_result()),
+                     ready_checks=lambda: {"db_readonly": "ok"})
+    assert TestClient(app).post("/ask", json={"question": "q"}, headers=KEY).status_code == 200 and calls == ["q"]
 
 
 def test_bad_session_id_rejected():
