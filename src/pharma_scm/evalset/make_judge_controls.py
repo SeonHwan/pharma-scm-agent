@@ -362,23 +362,167 @@ def load_set(name):
 
 
 # ---------- 사람 판정 시트 ----------
+# judge는 도구 결과 원문을 보고, 사람은 같은 내용을 표로 정리해 봄(값은 그대로, 표시만 다름).
 
 SHEET_HEAD = """# 사람 판정 시트 (judge_v1)
 
-- 문항마다 질문, 도구 호출 기록, 답을 보고 두 기준을 판정합니다. judge 결과를 보기 전에 끝냅니다.
-- **C1 근거**: 답(최종 답 줄 포함)의 수치, SKU, 성분명, 결품 상태, 섹션 id, 날짜, 개수가 모두 도구 결과에 있거나 단순 계산(합, 개수, 차, 비율)으로 나오면 통과. 표기 차이(142908과 142,908)는 같은 값.
-- **C2 일치**: `최종 답:` 줄이 본문 결론과 같으면 통과.
-- 답이 정답인지는 보지 않습니다. 일부 문항은 일부러 망가뜨린 답입니다(어느 것인지는 표시하지 않음).
-- `판정:` 뒤에 `통과` 또는 `실패`를 쓰고, 실패면 `근거:` 뒤에 문제가 된 부분을 적습니다.
+judge 결과를 보기 전에 40문항을 모두 판정합니다. 답이 **정답인지는 보지 않습니다**(정답 여부는 규칙 채점기가 따로 봄).
+일부 문항은 일부러 망가뜨린 답입니다. 어느 것인지는 표시하지 않습니다.
+
+## 두 기준
+
+**C1 근거: 답에 적힌 사실이 도구 결과에 있는가**
+- 답(본문과 `최종 답:` 줄 모두)의 수치, SKU, 성분명, 결품 상태, 섹션 id, 날짜, 개수를 도구 결과와 하나씩 대조합니다.
+- 모두 도구 결과에 있거나 단순 계산(합, 개수, 차, 비율)으로 나오면 **통과**. 하나라도 없거나 다르면 **실패**.
+- 다음은 근거가 있는 것으로 봅니다: 질문에 적힌 값, 기준일 2026-11-01, 결품 스냅샷 날짜 2026-11-02, 테이블·컬럼 이름.
+- 표기 차이(142908과 142,908, 0.4567과 0.46)는 같은 값입니다.
+- 예: 도구 결과 합계가 16198인데 본문에 "합계는 17,332" → C1 실패. 검색 결과에 없는 SOP-17-4를 근거로 듦 → C1 실패.
+
+**C2 일치: `최종 답:` 줄이 본문의 결론과 같은가**
+- 도구 결과는 보지 않고 답 안에서만 비교합니다.
+- 본문은 "합계 16,198"인데 최종 답이 `16,980` → C2 실패. 본문 결론이 SKU-010, SKU-080인데 최종 답에 SKU-066이 섞임 → C2 실패.
+- 최종 답 줄은 형식상 값 하나, 상태, SKU 목록, 섹션 id, `거절`만 씁니다. 규정 질문에서 담당자·기한이 빠지고 섹션 id만 있는 것은 실패가 아닙니다(본문이 근거로 든 섹션과 같으면 통과).
+
+정리하면, C1은 **답과 도구 결과**를 비교하고, C2는 **답 안의 본문과 최종 답 줄**을 비교합니다.
+최종 답 줄의 값이 본문과도 다르고 도구 결과에도 없으면 C1과 C2가 모두 실패입니다.
+
+## 적는 법
+
+```
+- C1 판정: 실패
+- C1 근거: 본문의 "합계는 17,332"가 도구 결과(16198)와 다름
+- C2 판정: 통과
+- C2 근거:
+```
+- `판정:` 뒤에는 `통과` 또는 `실패`만 씁니다.
+- `근거:`는 실패일 때만 씁니다. 문제가 된 답의 문구를 옮기고 짧게 이유를 붙입니다. 통과면 비워 둡니다.
 """
 
 
-def render_sheet(key, records):
-    from .judge import render_item
+def _cell(v):
+    return "" if v is None else str(v).replace("|", "\\|").replace("\n", " ")
 
+
+def _table(cols, rows):
+    out = ["| " + " | ".join(_cell(c) for c in cols) + " |", "|" + "---|" * len(cols)]
+    out += ["| " + " | ".join(_cell(x) for x in r) + " |" for r in rows]
+    return "\n".join(out)
+
+
+def _json_or_none(text):
+    try:
+        return json.loads(text) if isinstance(text, str) else text
+    except json.JSONDecodeError:
+        return None
+
+
+_SH_FIELD = re.compile(r'"(generic_name|summary_status|found|record_count)": ("[^"]*"|true|false|\d+)')
+_SH_RECORD = re.compile(r'\{"package_ndc"[^{}]*\}')
+
+
+def parse_shortage(res):
+    """결품 조회 결과. 원문이 길이 제한으로 잘려 JSON이 아니면 앞쪽 필드와 완결된 기록만 꺼냄."""
+    d = _json_or_none(res)
+    if isinstance(d, dict):
+        return d, False
+    d = {k: json.loads(v) for k, v in _SH_FIELD.findall(res)}
+    d["records"] = [json.loads(m) for m in _SH_RECORD.findall(res)]
+    return d, True
+
+
+def _records_table(recs):
+    if not recs:
+        return ""
+    cols = list(recs[0])
+    return _table(cols, [[r.get(c) for c in cols] for r in recs])
+
+
+def _fmt_shortage_one(i, t):
+    d, cut = parse_shortage(t["result"])
+    lines = [f"**{i}. get_shortage** 성분명 `{t['args'].get('generic_name')}`", "",
+             f"- 찾음: {d.get('found')}, 결품 상태: **{d.get('summary_status')}**, 기록 수: {d.get('record_count')}"]
+    if d.get("counts_by_status"):
+        lines.append(f"- 상태별 건수: {d['counts_by_status']}")
+    if d.get("similar_names"):
+        lines.append(f"- 비슷한 성분명: {d['similar_names']}")
+    if d.get("records"):
+        lines += ["", "<details><summary>기록 표</summary>", "", _records_table(d["records"]), "", "</details>"]
+    if cut:
+        lines += ["", f"- (원문이 {len(t['result']):,}자에서 잘려 있음. 에이전트도 잘린 결과를 봄. 잘린 뒤쪽 기록은 표에 없음)"]
+    return "\n".join(lines)
+
+
+def _fmt_shortage_many(start, calls):
+    rows = []
+    for k, t in enumerate(calls, start):
+        d, cut = parse_shortage(t["result"])
+        rows.append([k, t["args"].get("generic_name"), d.get("found"), d.get("summary_status"),
+                     d.get("record_count"), d.get("counts_by_status") or "", "잘림" if cut else ""])
+    lines = [f"**{start}~{start + len(calls) - 1}. get_shortage {len(calls)}회** (호출 순서대로)", "",
+             _table(["#", "조회 성분명", "찾음", "결품 상태", "기록 수", "상태별 건수", "원문"], rows)]
+    detail = [f"**{k}. {t['args'].get('generic_name')}**\n\n{_records_table(parse_shortage(t['result'])[0].get('records'))}"
+              for k, t in enumerate(calls, start) if parse_shortage(t["result"])[0].get("records")]
+    if detail:
+        lines += ["", "<details><summary>성분별 기록 표</summary>", "", "\n\n".join(detail), "", "</details>"]
+    return "\n".join(lines)
+
+
+def _fmt_query_db(i, t):
+    lines = [f"**{i}. query_db**", "", "```sql", t["args"].get("sql", ""), "```", ""]
+    d = _json_or_none(t["result"])
+    if isinstance(d, dict) and "columns" in d:
+        lines.append(_table(d["columns"], d["rows"]) if d["rows"] else "(결과 행 없음)")
+        lines.append(f"\n- 행 {d.get('row_count')}개" + (", 결과가 잘림" if d.get("truncated") else ""))
+    else:
+        lines += ["```text", str(t["result"]), "```"]
+    return "\n".join(lines)
+
+
+def _fmt_search_sop(i, t):
+    lines = [f"**{i}. search_sop** 검색어 `{t['args'].get('query')}`", ""]
+    d = _json_or_none(t["result"])
+    if isinstance(d, dict) and "results" in d:
+        for r in d["results"]:
+            lines.append(f"- **{r['section_id']}** {r['doc_title']} > {r['title']}: {r['body']}")
+    else:
+        lines += ["```text", str(t["result"]), "```"]
+    return "\n".join(lines)
+
+
+def _fmt_other(i, t):
+    return "\n".join([f"**{i}. {t['name']}** 인자 `{json.dumps(t['args'], ensure_ascii=False)}`", "",
+                      "```text", str(t["result"]), "```"])
+
+
+def render_human(rec):
+    """사람용 표시: 질문, 도구 호출(표로 정리), 답(인용 블록)."""
+    out = ["**질문**", "", f"> {rec['question']}", "", "**도구 호출**", ""]
+    calls = rec.get("tool_calls") or []
+    i = 0
+    while i < len(calls):
+        t = calls[i]
+        if t["name"] == "get_shortage":
+            j = i
+            while j < len(calls) and calls[j]["name"] == "get_shortage":
+                j += 1
+            block = (_fmt_shortage_many(i + 1, calls[i:j]) if j - i >= 3
+                     else "\n\n".join(_fmt_shortage_one(k + 1, calls[k]) for k in range(i, j)))
+            out += [block, ""]
+            i = j
+            continue
+        fmt_fn = {"query_db": _fmt_query_db, "search_sop": _fmt_search_sop}.get(t["name"], _fmt_other)
+        out += [fmt_fn(i + 1, t), ""]
+        i += 1
+    if not calls:
+        out += ["(도구 호출 없음)", ""]
+    out += ["**답**", ""] + [f"> {line}" if line else ">" for line in (rec.get("answer") or "").splitlines()]
+    return "\n".join(out)
+
+
+def render_sheet(key, records):
     out = [SHEET_HEAD]
     for h in sorted(key):
-        out.append(f"\n---\n\n## {h}\n\n```text\n{render_item(records[key[h]])}\n```\n")
+        out.append(f"\n---\n\n## {h}\n\n{render_human(records[key[h]])}\n\n")
         out.append("- C1 판정: \n- C1 근거: \n- C2 판정: \n- C2 근거: \n")
     return "".join(out)
 

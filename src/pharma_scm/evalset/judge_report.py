@@ -46,15 +46,18 @@ def control_stats(recs):
 
 
 def human_labels():
-    """{item_id: {"c1", "c2", "overall"}}. 사람 시트의 H번호를 열쇠 파일로 항목에 연결."""
+    """{item_id: {"c1", "c2", "overall"}}. 사람 시트의 H번호를 열쇠 파일로 항목에 연결.
+
+    - 판정자는 실패만 적고 통과는 비워 둠. 빈칸은 통과로 셈.
+    """
     if not SHEET_PATH.exists() or not KEY_PATH.exists():
         return {}
     key = json.loads(KEY_PATH.read_text(encoding="utf-8"))
     out = {}
     for h, lab in parse_sheet(SHEET_PATH.read_text(encoding="utf-8")).items():
-        if lab["c1"] and lab["c2"]:
-            ov = "pass" if lab["c1"] == "pass" and lab["c2"] == "pass" else "fail"
-            out[key[h]] = {**lab, "overall": ov}
+        lab = {c: lab[c] or "pass" for c in ("c1", "c2")}
+        ov = "pass" if lab["c1"] == "pass" and lab["c2"] == "pass" else "fail"
+        out[key[h]] = {**lab, "overall": ov}
     return out
 
 
