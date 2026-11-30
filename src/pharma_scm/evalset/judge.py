@@ -156,6 +156,18 @@ def cost(judge, usage):
     return (inp + usage["output"] * p_out) / 1e6
 
 
+class AccountError(RuntimeError):
+    """잔액 부족·인증 실패. 판정 불가로 남기지 않고 실행을 멈춤(재시도해도 같은 결과)."""
+
+
+ACCOUNT_MARKERS = ("credit balance", "insufficient_quota", "authentication", "permission", "billing")
+
+
+def is_account_error(e):
+    status = getattr(e, "status_code", None)
+    return status in (401, 403) or any(m in str(e).lower() for m in ACCOUNT_MARKERS)
+
+
 def judge_one(judge, client, item):
     """항목 하나 판정. 호출이나 파싱이 실패하면 한 번 다시 시도하고, 그래도 실패면 error를 남김."""
     provider, model, _, _ = JUDGES[judge]
@@ -169,6 +181,8 @@ def judge_one(judge, client, item):
         try:
             out, usage, meta, err = call(client, model, text)
         except Exception as e:  # 네트워크·API 오류도 같은 규칙(한 번 재시도)으로 처리
+            if is_account_error(e):
+                raise AccountError(f"{type(e).__name__}: {e}") from e
             out, usage, meta, err = None, {}, {}, f"{type(e).__name__}: {e}"
         for k in rec["usage"]:
             rec["usage"][k] += usage.get(k, 0)
@@ -229,13 +243,23 @@ def run(items, judge, judge_run_id, budget):
             if spent >= budget:
                 print(f"예산 ${budget:.2f}에 닿아 멈춤(사용 ${spent:.3f}, 완료 {done}). 다시 실행하면 이어서 함")
                 return
-            for rec in ex.map(lambda it: judge_one(judge, client, it), todo[k:k + WORKERS]):
+            futs = [ex.submit(judge_one, judge, client, it) for it in todo[k:k + WORKERS]]
+            stop = None
+            for f in futs:
+                try:
+                    rec = f.result()
+                except AccountError as e:
+                    stop = e
+                    continue
                 (out_dir / f"{safe_name(rec['item_id'])}.json").write_text(
                     json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
                 spent += rec["cost_usd"]
                 done += 1
                 if rec["error"]:
                     print(f"  판정 불가 {rec['item_id']}: {rec['error']}")
+            if stop:
+                print(f"계정 오류로 멈춤(완료 {done}, 사용 ${spent:.3f}). 해결 후 다시 실행하면 이어서 함: {stop}")
+                return
     print(f"완료 {done}, 이번 실행 비용 약 ${spent:.3f}")
 
 

@@ -155,3 +155,15 @@ def test_control_stats_counts_unjudged_as_miss():
         "c": {"meta": {"kind": "original"}, "overall": "pass", "verdict": {}},
     }
     assert judge_report.control_stats(recs) == {"body_number": [2, 1, 1]}
+
+
+class BrokeAnthropic(FakeAnthropic):
+    def create(self, **kw):
+        raise RuntimeError("Error code: 400 - Your credit balance is too low to access the Anthropic API.")
+
+
+def test_account_error_stops_instead_of_unjudged():
+    import pytest
+
+    with pytest.raises(judge.AccountError):
+        judge.judge_one("opus", BrokeAnthropic([]), ITEM)
