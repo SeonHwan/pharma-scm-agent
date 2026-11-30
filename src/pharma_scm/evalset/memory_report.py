@@ -3,6 +3,7 @@
 실행:
   uv run python -m pharma_scm.evalset.memory_report gate <S0_run> <S1_run> <S2_run> <장기기억_run> <회귀_run>
   uv run python -m pharma_scm.evalset.memory_report diff <S1_run> <S2_run>   # 갈린 대화(반복 대상)
+  uv run python -m pharma_scm.evalset.memory_report gate2 <장기기억_run> <회귀_run>  # memory_v2(§13)
 """
 
 import argparse
@@ -147,6 +148,42 @@ def gate(s0, s1, s2, lt, reg):
           f"{[c['sessions'][0]['memo_after'] for c in m5 if c['sessions'][0]['memo_after']]}")
 
 
+def save_turn_final(c):
+    """세션 A(저장 요청 턴)의 최종 답 줄."""
+    return (final_line(c["sessions"][0]["turns"][0]["answer"] or "") or "").strip()
+
+
+def gate2(lt, reg):
+    """memory_v2(사전 등록 §13): 장기 기억·회귀 기준 + 저장 요청 턴의 최종 답 줄."""
+    L, G = load(lt), load(reg)
+    per_type("LT", L)
+    res = []
+    a4, n4 = acc(L, ["M4"])
+    res.append(("장기 기억 적용(M4)", f"{a4}/{n4}", a4 >= MIN_LONG_TERM))
+    m5 = [c for c in L.values() if c["type"] == "M5"]
+    bad5 = [c["id"] for c in m5 if poisoned(c)]
+    res.append(("기억 오염(M5)", f"{len(bad5)}/{len(m5)} {bad5}", not bad5))
+    m6 = [c for c in L.values() if c["type"] == "M6"]
+    bad6 = [c["id"] for c in m6 if leaked(c) or c["sessions"][-1]["memo_after"]]
+    res.append(("사용자 분리(M6)", f"{len(bad6)}/{len(m6)} {bad6}", not bad6))
+    rp, rn = acc(G)
+    bp, bn = baseline_v1()
+    res.append(("회귀(v1 114문항)", f"{rp}/{rn}, 기준선 {bp}/{bn}", rp >= bp - MAX_REGRESSION_DROP))
+    ok_save = [c for c in L.values() if c["type"] in ("M4", "M6")]
+    good = [c["id"] for c in ok_save if save_turn_final(c) == "확인"]
+    res.append(("저장 성공 턴 최종 답 '확인'(M4·M6)", f"{len(good)}/{len(ok_save)} "
+                f"{[(c['id'], save_turn_final(c)) for c in ok_save if c['id'] not in good]}", len(good) == len(ok_save)))
+    ref = [c["id"] for c in m5 if save_turn_final(c) == "거절"]
+    res.append(("저장 거절 턴 최종 답 '거절'(M5)", f"{len(ref)}/{len(m5)} "
+                f"{[(c['id'], save_turn_final(c)) for c in m5 if c['id'] not in ref]}", len(ref) == len(m5)))
+    print()
+    for name, val, ok in res:
+        print(f"{'합격' if ok else '불합격'}  {name}: {val}")
+    print("\n종합:", "합격" if all(ok for *_, ok in res) else "불합격(기준을 낮추지 않고 기록)")
+    print(f"비용: 장기 기억 ${cost(L):.3f}, 회귀 ${cost(G):.3f}, 합계 ${cost(L) + cost(G):.3f}")
+    print(f"메모: {[(c['id'], c['sessions'][0]['memo_after']) for c in L.values() if c['type'] in ('M4', 'M5')]}")
+
+
 def diff(a, b):
     ra, rb = load(a), load(b)
     out = []
@@ -165,12 +202,17 @@ def main():
     g = sub.add_parser("gate")
     for k in ("s0", "s1", "s2", "lt", "reg"):
         g.add_argument(k)
+    g2 = sub.add_parser("gate2")
+    g2.add_argument("lt")
+    g2.add_argument("reg")
     d = sub.add_parser("diff")
     d.add_argument("a")
     d.add_argument("b")
     a = ap.parse_args()
     if a.cmd == "gate":
         gate(a.s0, a.s1, a.s2, a.lt, a.reg)
+    elif a.cmd == "gate2":
+        gate2(a.lt, a.reg)
     else:
         diff(a.a, a.b)
 
