@@ -231,11 +231,12 @@ def system_blocks(memo, summary, text=SYSTEM_PROMPT_MEMORY):
 
 
 def build_memory_graph(mode, memo_store, llm=None, summarizer=None, checkpointer=None, tools=TOOLS,
-                       system_prompt=SYSTEM_PROMPT_MEMORY):
+                       system_prompt=SYSTEM_PROMPT_MEMORY, long_term=True):
+    """long_term=False면 메모를 붙이지 않고 update_memory 도구도 주지 않음(세션 기억만 재는 실행)."""
     if mode not in MODES:
         raise ValueError(mode)
     llm = llm or make_llm()
-    all_tools = [*tools, make_update_memory(memo_store)]
+    all_tools = [*tools, make_update_memory(memo_store)] if long_term else list(tools)
     bound = llm.bind_tools(all_tools)
     if mode == "S2" and summarizer is None:
         summarizer = make_summarizer()
@@ -257,7 +258,7 @@ def build_memory_graph(mode, memo_store, llm=None, summarizer=None, checkpointer
 
     def agent(state, config: RunnableConfig):
         uid = (config.get("configurable") or {}).get("user_id")
-        memo = memo_store.get(uid) if uid else ""
+        memo = memo_store.get(uid) if uid and long_term else ""
         system = system_blocks(memo, state.get("summary") or "", system_prompt)
         return {"messages": [bound.invoke([system, *context_messages(state["messages"], mode)])]}
 

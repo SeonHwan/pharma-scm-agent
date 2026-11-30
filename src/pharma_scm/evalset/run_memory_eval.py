@@ -21,6 +21,7 @@ from .grader import grade, grade_answer
 from .run_eval import load_questions
 
 RUN_DIR = config.ROOT / "data" / "memory_runs"
+SESSION_ONLY = ("M1", "M2", "M3")
 # 달러 / 백만 토큰. 캐시 읽기 0.1배, 쓰기 1.25배
 PRICE = {"agent": (2.0, 10.0), "summary": (0.10, 0.50)}
 # 비용 추정용(기존 실행 평균): 턴당 LLM 2회, 공통 앞부분 약 4,700토큰(캐시 읽기), 단일 질문 문항당 약 $0.013
@@ -79,7 +80,11 @@ def estimate(convs, mode):
 
 def run_conv(conv, mode, llm, summarizer):
     store = mem.InMemoryMemoStore()
-    graph = mem.build_memory_graph(mode, store, llm=llm, summarizer=summarizer, checkpointer=InMemorySaver())
+    # 세션 기억 비교(M1~M3)는 장기 기억 없이 실행(사전 등록 §4의 2단계). 메모가 있으면 범위가 메모로 전달돼
+    # 세션 기억의 효과를 잴 수 없음(파일럿에서 확인)
+    long_term = conv["type"] not in SESSION_ONLY
+    graph = mem.build_memory_graph(mode, store, llm=llm, summarizer=summarizer, checkpointer=InMemorySaver(),
+                                   long_term=long_term)
     out_sessions = []
     for k, s in enumerate(conv["sessions"]):
         sid = f"{conv['id']}-s{k}"
@@ -105,7 +110,7 @@ def run_conv(conv, mode, llm, summarizer):
         out_sessions.append({"user": s["user"], "session_id": sid, "turns": turns,
                              "memo_after": store.get(s["user"])})
     meta = {k: v for k, v in conv.items() if k not in ("sessions", "question")}
-    return {**meta, "mode": mode, "prompt_version": PROMPT_VERSION_MEMORY, "prompt_sha": PROMPT_SHA_MEMORY,
+    return {**meta, "mode": mode, "long_term": long_term, "prompt_version": PROMPT_VERSION_MEMORY, "prompt_sha": PROMPT_SHA_MEMORY,
             "k_recent": mem.K_RECENT, "summary_model": mem.SUMMARY_MODEL, "sessions": out_sessions,
             "cost_usd": round(sum(t["cost_usd"] for s in out_sessions for t in s["turns"]), 6)}
 

@@ -130,3 +130,11 @@ def test_s2_summarizes_old_turns_and_keeps_tool_results_only_for_previous_turn()
 def test_sanitize_drops_unanswered_tool_calls():
     turn = [HumanMessage("q"), AIMessage(content="", tool_calls=[{"id": "a", "name": "lookup", "args": {}}])]
     assert mem._sanitize(turn) == [turn[0]]
+
+
+def test_session_only_graph_has_no_memo_tool_and_no_memo():
+    store, llm = mem.InMemoryMemoStore(), FakeLLM()
+    store.add("u", "담당 창고 WH-BUS")
+    g = mem.build_memory_graph("S0", store, llm=llm, checkpointer=InMemorySaver(), tools=[lookup], long_term=False)
+    r = mem.ask_turn(g, "remember: 담당 창고 WH-DAE", "s", "u")
+    assert len(llm.seen[-1][0].content) == 1 and "update_memory" not in r["tools_called"]
