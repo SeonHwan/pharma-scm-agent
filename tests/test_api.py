@@ -114,3 +114,53 @@ def test_logs_are_json_with_request_id_status_and_timings(log_lines):
     assert msgs["ask"]["stages"][0]["stage"] == "llm"
     assert "비밀 질문 내용" not in json.dumps(lines, ensure_ascii=False)   # 질문 본문은 로그에 남기지 않음
     assert "test-key-1" not in json.dumps(lines)                           # 키 원문도 남기지 않음
+
+
+def make_mem(memory_enabled=True):
+    from pharma_scm.agent.memory import InMemoryMemoStore
+
+    seen, store = [], InMemoryMemoStore()
+
+    def fn(q, cb, session_id=None, user_id=None):
+        seen.append((session_id, user_id))
+        return ok_result()
+    s = Settings(api_keys=("test-key-1", "test-key-2"), memory_enabled=memory_enabled)
+    app = create_app(s, agent_factory=lambda: fn, ready_checks=lambda: {"db_readonly": "ok"}, memo_store=store)
+    return TestClient(app), seen, store
+
+
+def test_session_id_passes_key_scoped_user_and_is_echoed():
+    c, seen, _ = make_mem()
+    r1 = c.post("/ask", json={"question": "q", "session_id": "abc-1"}, headers=KEY)
+    c.post("/ask", json={"question": "q", "session_id": "abc-1"}, headers={"X-API-Key": "test-key-2"})
+    assert r1.status_code == 200 and r1.json()["session_id"] == "abc-1"
+    (s1, u1), (s2, u2) = seen
+    assert s1 == s2 == "abc-1" and u1 != u2 and len(u1) == 8  # 사용자 = API 키 해시
+
+
+def test_no_session_id_keeps_stateless_call():
+    c, seen, _ = make_mem()
+    assert c.post("/ask", json={"question": "q"}, headers=KEY).status_code == 200
+    assert seen == [(None, None)]
+
+
+def test_bad_session_id_rejected():
+    c, _, _ = make_mem()
+    r = c.post("/ask", json={"question": "q", "session_id": "../x"}, headers=KEY)
+    assert r.status_code == 422
+
+
+def test_memory_disabled_rejects_session_and_delete():
+    c, seen, _ = make_mem(memory_enabled=False)
+    assert err(c.post("/ask", json={"question": "q", "session_id": "a"}, headers=KEY))["code"] == "memory_disabled"
+    assert err(c.delete("/memory", headers=KEY))["code"] == "memory_disabled" and not seen
+
+
+def test_delete_memory_clears_only_own_memo():
+    c, _, store = make_mem()
+    import hashlib
+    k1, k2 = (hashlib.sha256(k.encode()).hexdigest()[:8] for k in ("test-key-1", "test-key-2"))
+    store.add(k1, "담당 창고 WH-BUS")
+    store.add(k2, "담당 창고 WH-DAE")
+    assert c.delete("/memory", headers=KEY).json() == {"deleted": True}
+    assert store.get(k1) == "" and store.get(k2) == "담당 창고 WH-DAE"

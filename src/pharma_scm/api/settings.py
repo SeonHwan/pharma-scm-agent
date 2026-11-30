@@ -8,6 +8,7 @@ class Settings:
     ask_timeout_s: float = 60.0
     rate_limit_per_min: int = 30
     max_concurrency: int = 8
+    memory_enabled: bool = False  # 대화 기억(session_id, 사용자 메모). Postgres 기억 스키마가 준비돼야 켬
 
     @classmethod
     def from_env(cls):
@@ -15,4 +16,5 @@ class Settings:
         return cls(api_keys=keys,
                    ask_timeout_s=float(os.environ.get("PHARMA_ASK_TIMEOUT_S", 60)),
                    rate_limit_per_min=int(os.environ.get("PHARMA_RATE_LIMIT_PER_MIN", 30)),
-                   max_concurrency=int(os.environ.get("PHARMA_MAX_CONCURRENCY", 8)))
+                   max_concurrency=int(os.environ.get("PHARMA_MAX_CONCURRENCY", 8)),
+                   memory_enabled=os.environ.get("PHARMA_MEMORY_ENABLED", "") == "1")

@@ -8,6 +8,7 @@ dependencies = [
     "langchain-anthropic==1.7.9",
     "langfuse==5.2.0",
     "langgraph==1.2.19",
+    "langgraph-checkpoint-postgres==3.2.1",
     "psycopg[binary]==3.2.9",
     "python-dotenv==1.2.4",
     "sentence-transformers==6.3.0",

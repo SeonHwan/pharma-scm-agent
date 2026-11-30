@@ -34,6 +34,10 @@ RO_DSN = os.environ.get(
 EXT_DSN = os.environ.get(
     "PHARMA_EXT_DSN", "postgresql://pharma_ext:local-dev-only@localhost:5433/pharma"
 )
+# 대화 기억(세션 기록, 사용자 메모)용 쓰기 계정. 조회용 읽기 전용 계정과 분리
+MEM_DSN = os.environ.get(
+    "PHARMA_MEM_DSN", "postgresql://pharma_mem:local-dev-only@localhost:5433/pharma"
+)
 
 AGENT_MODEL = "claude-sonnet-5-5"
 JUDGE_MODEL = "gpt-5.6-terra"  # 채점 모델(P3에서 사용)

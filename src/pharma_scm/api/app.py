@@ -1,8 +1,10 @@
-"""FastAPI 서버: /ask(에이전트), /health(생존), /ready(준비).
+"""FastAPI 서버: /ask(에이전트), /health(생존), /ready(준비), DELETE /memory(사용자 메모 삭제).
 
 - 요청 ID 미들웨어(X-Request-ID), JSON 로그, 단계별(LLM·도구) 소요 시간
 - API 키 인증(X-API-Key), 키별 rate limit, 전체 타임아웃, 동시 실행 상한
 - 오류는 {"error": {"code", "message", "request_id"}} 형식으로 통일
+- 대화 기억(설정 memory_enabled): /ask에 session_id를 주면 같은 세션의 이전 턴을 이어 받고(S2 요약),
+  사용자(API 키) 메모를 붙임. session_id가 없으면 기억 없이 동작(기존과 같음)
 """
 
 import asyncio
@@ -46,6 +48,7 @@ class ApiError(Exception):
 class AskRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=1000)
+    session_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
 
 
 def default_ready_checks():
@@ -63,17 +66,32 @@ def default_ready_checks():
     return checks
 
 
-def make_real_agent():
-    """진짜 에이전트를 만들어 호출 함수 fn(question, callbacks) -> ask() 결과 dict를 돌려줌.
+def make_real_agent(memo_store=None):
+    """진짜 에이전트를 만들어 호출 함수 fn(question, callbacks, session_id=None, user_id=None)를 돌려줌.
 
     규정 검색 색인도 여기서 읽어 둠. 색인이 없거나 문서와 맞지 않으면 첫 요청이 아니라 서버 시작에서 실패.
+    memo_store가 있으면 기억 그래프(S2 요약 + 사용자 메모, Postgres 체크포인터)도 만듦.
     """
     sop_index()
     graph = build_graph()
-    # 요청 ID(contextvar, to_thread로 스레드에 복사됨)로 트레이스 ID를 만들어 로그와 트레이스를 이음.
-    return lambda q, cb: ask(q, graph, callbacks=cb,
-                             trace={"name": "api_ask", "external_id": request_id_var.get(), "tags": ["api"],
-                                    "metadata": {"request_id": request_id_var.get()}})
+    mem_graph = None
+    if memo_store is not None:
+        from ..agent.memory import ask_turn, build_memory_graph
+        from ..agent.memory_db import open_checkpointer
+
+        saver, _pool = open_checkpointer()  # 서버 수명 동안 열어 둠
+        mem_graph = build_memory_graph("S2", memo_store, checkpointer=saver)
+
+    def fn(q, cb, session_id=None, user_id=None):
+        if session_id is not None and mem_graph is not None:
+            # 세션은 API 키별로 나눔: 다른 키가 같은 session_id를 써도 남의 기록을 이어 받지 못함
+            return ask_turn(mem_graph, q, f"{user_id}:{session_id}", user_id, callbacks=cb)
+        # 요청 ID(contextvar, to_thread로 스레드에 복사됨)로 트레이스 ID를 만들어 로그와 트레이스를 이음.
+        return ask(q, graph, callbacks=cb,
+                   trace={"name": "api_ask", "external_id": request_id_var.get(), "tags": ["api"],
+                          "metadata": {"request_id": request_id_var.get()}})
+
+    return fn
 
 
 class AgentRunner:
@@ -91,18 +109,29 @@ class AgentRunner:
             self._fn = self._factory()
         return self._fn
 
-    def run(self, question, callbacks):
-        return self.get()(question, callbacks)
+    def run(self, question, callbacks, session_id=None, user_id=None):
+        if session_id is None:
+            return self.get()(question, callbacks)
+        return self.get()(question, callbacks, session_id=session_id, user_id=user_id)
 
 
-def create_app(settings, agent_factory=None, ready_checks=None):
-    """agent_factory() -> fn(question, callbacks). 기본은 진짜 에이전트, 테스트는 가짜를 주입."""
+def create_app(settings, agent_factory=None, ready_checks=None, memo_store=None):
+    """agent_factory() -> fn(question, callbacks[, session_id, user_id]). 기본은 진짜 에이전트, 테스트는 가짜를 주입.
+
+    memory_enabled면 memo_store(기본 Postgres)를 쓰고, 아니면 session_id 요청과 메모 API를 거절함.
+    """
     if not settings.api_keys:
         raise RuntimeError("PHARMA_API_KEY가 설정되지 않았다(인증 없이 서버를 띄우지 않는다)")
     setup_logging()
     limiter = RateLimiter(settings.rate_limit_per_min)
     sem = asyncio.Semaphore(settings.max_concurrency)
-    agent = AgentRunner(agent_factory or make_real_agent)
+    if settings.memory_enabled and memo_store is None:
+        from ..agent.memory_db import PostgresMemoStore
+
+        memo_store = PostgresMemoStore()
+    if not settings.memory_enabled:
+        memo_store = None
+    agent = AgentRunner(agent_factory or (lambda: make_real_agent(memo_store)))
 
     @asynccontextmanager
     async def lifespan(app):
@@ -172,14 +201,23 @@ def create_app(settings, agent_factory=None, ready_checks=None):
         return JSONResponse({"status": "ready" if ok else "not_ready", "checks": checks},
                             status_code=200 if ok else 503)
 
+    @app.delete("/memory")
+    def delete_memory(key_id=Depends(require_key)):
+        if memo_store is None:
+            raise ApiError(400, "memory_disabled", "대화 기억이 꺼져 있다")
+        memo_store.clear(key_id)
+        return {"deleted": True}
+
     @app.post("/ask")
     async def ask_endpoint(body: AskRequest, key_id=Depends(require_key)):
+        if body.session_id is not None and memo_store is None:
+            raise ApiError(400, "memory_disabled", "대화 기억이 꺼져 있어 session_id를 쓸 수 없다")
         cb = TimingCallback()
         t0 = time.perf_counter()
 
         async def run():
             async with sem:
-                return await asyncio.to_thread(agent.run, body.question, [cb])
+                return await asyncio.to_thread(agent.run, body.question, [cb], body.session_id, key_id)
 
         try:
             result = await asyncio.wait_for(run(), settings.ask_timeout_s)
@@ -206,7 +244,7 @@ def create_app(settings, agent_factory=None, ready_checks=None):
             log.warning("ask_empty_answer", extra=info)
             raise ApiError(502, "empty_answer", "모델이 빈 답을 돌려줬다")
         log.info("ask", extra={**info, "answer_chars": len(result["answer"])})
-        return {"request_id": request_id_var.get(), "answer": result["answer"],
+        return {"request_id": request_id_var.get(), "session_id": body.session_id, "answer": result["answer"],
                 "tools_called": result["tools_called"], "tokens": result["tokens"],
                 "latency_ms": latency_ms, "stages": cb.stages, "prompt_version": PROMPT_VERSION,
                 "trace_id": result.get("trace_id")}
