@@ -1,4 +1,4 @@
-"""FastAPI 서버: /ask(에이전트), /health(생존), /ready(준비), DELETE /memory(사용자 메모 삭제).
+"""FastAPI 서버: /ask(에이전트), /health(생존), /ready(준비), DELETE /memory(사용자 메모 삭제), /mcp(MCP 서버, 선택).
 
 - 요청 ID 미들웨어(X-Request-ID), JSON 로그, 단계별(LLM·도구) 소요 시간
 - API 키 인증(X-API-Key), 키별 rate limit, 전체 타임아웃, 동시 실행 상한
@@ -147,14 +147,45 @@ def create_app(settings, agent_factory=None, ready_checks=None, memo_store=None)
         memo_store = None
     agent = AgentRunner(agent_factory or (lambda: make_real_agent(memo_store)))
 
+    mcp = None
+    if settings.mcp_enabled:
+        from .mcp_server import build_mcp
+
+        def mcp_run(q, user_id):
+            ok, _ = limiter.check(user_id)  # MCP는 HTTP 요청이 여러 번이라 도구 호출(ask) 단위로 셈
+            if not ok:
+                return {"answer": "오류: 요청이 너무 많다. 잠시 뒤 다시 시도", "error": None, "tools_called": []}
+            # 서버 세션 기억은 쓰지 않음(session_id 없음). 기억이 켜져 있으면 사용자 메모를 붙임
+            return agent.run(q, [], None, user_id if memo_store is not None else None)
+
+        mcp = build_mcp(settings.api_keys, mcp_run, memo_store, settings.ask_timeout_s, sem)
+        # stateless: 서버가 MCP 세션 상태를 들지 않음(컨테이너 여러 개에서도 동작). JSON 응답(SSE 없음)
+        mcp_routes = mcp.streamable_http_app(streamable_http_path="/mcp", stateless_http=True,
+                                             json_response=True).routes
+
     @asynccontextmanager
     async def lifespan(app):
         agent.get()  # 서버 시작 때 만들어 두면 모델 키가 없을 때 첫 요청이 아니라 시작에서 실패
-        yield
+        if mcp is None:
+            yield
+        else:
+            async with mcp.session_manager.run():
+                yield
         tracing.flush()  # 종료 때 보내지 않은 트레이스를 보냄(Langfuse가 꺼져 있으면 아무것도 안 함)
 
     app = FastAPI(title="pharma-scm-agent", lifespan=lifespan)
     key_bytes = [k.encode() for k in settings.api_keys]
+    if mcp is not None:
+        app.router.routes.extend(mcp_routes)
+
+        @app.middleware("http")
+        async def mcp_auth(request, call_next):
+            """/mcp는 FastAPI 의존성(require_key)을 거치지 않으므로 여기서 키를 먼저 검사."""
+            if request.url.path.startswith("/mcp"):
+                given = (request.headers.get("x-api-key") or "").encode()
+                if not given or not any(hmac.compare_digest(given, k) for k in key_bytes):
+                    return _error(401, "unauthorized", "API 키가 없거나 올바르지 않다")
+            return await call_next(request)
 
     @app.middleware("http")
     async def request_context(request, call_next):
