@@ -6,9 +6,15 @@
 - 데이터 재구축(build.py)과 따로 둠: 재구축해도 기억은 지워지지 않음
 
 준비(관리자 DSN으로 한 번): uv run python -m pharma_scm.agent.memory_db setup
+관리자 조회:
+  uv run python -m pharma_scm.agent.memory_db keyid                 # .env의 API 키별 user_id(키 해시 8자)
+  uv run python -m pharma_scm.agent.memory_db show                  # 사용자 메모 전체, 세션 목록
+  uv run python -m pharma_scm.agent.memory_db show --user <user_id> # 그 사용자의 메모와 세션만
+  uv run python -m pharma_scm.agent.memory_db show --session <user_id:session_id>  # 세션 대화 내용
 """
 
 import argparse
+import json
 
 import psycopg
 from psycopg import sql
@@ -123,13 +129,77 @@ class PostgresMemoStore:
             conn.execute(f"DELETE FROM {SCHEMA}.user_memo WHERE user_id = %s", (user_id,))
 
 
+def key_ids():
+    """[(가린 키, user_id)]. API의 require_key와 같은 방식(sha256 앞 8자)."""
+    import hashlib
+    import os
+
+    keys = [k.strip() for k in os.environ.get("PHARMA_API_KEY", "").split(",") if k.strip()]
+    return [(k[:4] + "…", hashlib.sha256(k.encode()).hexdigest()[:8]) for k in keys]
+
+
+def list_memos(conn, user=None):
+    return conn.execute(f"SELECT user_id, body, updated_at FROM {SCHEMA}.user_memo"
+                        + (" WHERE user_id = %s" if user else "") + " ORDER BY updated_at DESC",
+                        (user,) if user else ()).fetchall()
+
+
+def list_sessions(conn, user=None):
+    """[(thread_id, 체크포인트 수, 마지막 시각)]. thread_id = user_id:session_id."""
+    return conn.execute(f"SELECT thread_id, count(*), max(checkpoint->>'ts') FROM {SCHEMA}.checkpoints"
+                        + (" WHERE thread_id LIKE %s" if user else "") + " GROUP BY 1 ORDER BY 3 DESC",
+                        (f"{user}:%",) if user else ()).fetchall()
+
+
+def show_session(thread_id):
+    from .memory import _text
+
+    with checkpointer() as saver:
+        t = saver.get_tuple({"configurable": {"thread_id": thread_id}})
+    if t is None:
+        print(f"세션 없음: {thread_id}")
+        return
+    vals = t.checkpoint["channel_values"]
+    if vals.get("summary"):
+        print(f"[요약]\n{vals['summary']}\n")
+    for m in vals.get("messages", []):
+        calls = getattr(m, "tool_calls", None)
+        body = _text(m.content)
+        if calls:
+            body = (body + " " if body else "") + "도구 호출: " + ", ".join(
+                f"{c['name']}({json.dumps(c['args'], ensure_ascii=False)[:120]})" for c in calls)
+        print(f"[{m.type}] {body[:400]}")
+
+
+def show(user=None, session=None):
+    if session:
+        show_session(session)
+        return
+    with psycopg.connect(config.MEM_DSN) as conn:
+        memos, sessions = list_memos(conn, user), list_sessions(conn, user)
+    print(f"사용자 메모 {len(memos)}개")
+    for uid, body, ts in memos:
+        print(f"  {uid} ({ts:%Y-%m-%d %H:%M}): " + (body.replace(chr(10), " | ") or "(빈 메모)"))
+    print(f"세션 {len(sessions)}개(user_id:session_id, 체크포인트 수, 마지막 시각)")
+    for tid, n, ts in sessions:
+        print(f"  {tid}  {n}  {ts}")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["setup"])
-    ap.parse_args()
+    ap.add_argument("cmd", choices=["setup", "show", "keyid"])
+    ap.add_argument("--user")
+    ap.add_argument("--session")
+    a = ap.parse_args()
     config.load_env()
-    setup()
-    print(f"{SCHEMA} 스키마, {ROLE} 계정, 메모·체크포인터 테이블 준비 완료")
+    if a.cmd == "setup":
+        setup()
+        print(f"{SCHEMA} 스키마, {ROLE} 계정, 메모·체크포인터 테이블 준비 완료")
+    elif a.cmd == "keyid":
+        for masked, uid in key_ids():
+            print(f"{masked}  →  user_id {uid}")
+    else:
+        show(a.user, a.session)
 
 
 if __name__ == "__main__":
