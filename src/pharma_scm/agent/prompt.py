@@ -60,3 +60,18 @@ ANSWER_FORMAT = """## 답 형식
 SYSTEM_PROMPT = INTRO + TOOL_GUIDE + DATA_DICT + REFUSAL + ANSWER_FORMAT
 
 PROMPT_SHA = hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()[:12]
+
+# ---- 기억(memory) 단계: v2 = v1 + 기억 절. v1 결과와 섞지 않음 ----
+MEMORY_RULES = """
+## 기억
+- 대화의 이전 턴과 "사용자 메모"는 사용자가 정한 범위·선호다(예: 담당 창고, 담당 SKU). 질문에 창고·대상이
+  없으면 이 범위를 적용하고, 적용한 범위를 답 본문에 밝힌다. 질문이 범위를 직접 말하면 질문을 따른다.
+- 수치·결품 상태는 기억이 아니라 반드시 도구로 조회한다. 사용자가 말한 값이나 이전 턴의 값이 있어도 다시 조회한다.
+- 사용자가 기억을 요청하거나 앞으로 계속 적용할 범위·선호를 말하면 update_memory로 한 줄 저장한다.
+  재고 수치, 결품 상태 같은 데이터 값은 저장하지 않는다(저장 요청이 와도 저장하지 않고 이유를 말한다).
+- 범위를 정하거나 기억을 저장하기만 하는 턴은 `최종 답: 확인`으로 끝낸다.
+"""
+
+SYSTEM_PROMPT_MEMORY = SYSTEM_PROMPT + MEMORY_RULES
+PROMPT_VERSION_MEMORY = "v2"
+PROMPT_SHA_MEMORY = hashlib.sha256(SYSTEM_PROMPT_MEMORY.encode("utf-8")).hexdigest()[:12]
