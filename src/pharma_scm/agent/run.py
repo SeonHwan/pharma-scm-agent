@@ -59,9 +59,11 @@ def ask(question, graph=None, callbacks=None, trace=None):
             calls += [{"id": c["id"], "name": c["name"], "args": c["args"]} for c in m.tool_calls]
     for c in calls:
         c["result"] = results.get(c["id"])
-    final = next((_text(m.content) for m in reversed(msgs) if isinstance(m, AIMessage)
-                  and not m.tool_calls), None)
+    last = next((m for m in reversed(msgs) if isinstance(m, AIMessage) and not m.tool_calls), None)
+    final = _text(last.content) if last is not None else None
     return {"question": question, "answer": final, "tool_calls": calls,
+            # 모델 서비스가 안전 정책으로 생성을 중단해 정해진 거절 답으로 바꾼 경우(graph.guard_refusal)
+            "api_refusal": bool(last is not None and (last.response_metadata or {}).get("api_refusal")),
             # tools_called: 실제 데이터 도구(query_db 등)만. 멀티 에이전트의 위임(ask_*)은 delegations에 따로 둠.
             "tools_called": [t for t in usage.tools if not t.startswith("ask_")],
             "delegations": [t for t in usage.tools if t.startswith("ask_")],

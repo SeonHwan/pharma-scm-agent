@@ -1,7 +1,9 @@
 """LangGraph 단일 에이전트: agent(LLM) ⇄ tools 루프. 도구 3개를 한 에이전트에 모두 줌."""
 
+import logging
+
 from langchain_anthropic import ChatAnthropic
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import AIMessage, SystemMessage
 from langgraph.graph import START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
@@ -15,6 +17,19 @@ MAX_TOOL_ROUNDS = 8
 PROMPT_CACHE = True
 # agent→tools 한 번이 2 step. 마지막 agent 호출 1 step을 더함.
 RECURSION_LIMIT = MAX_TOOL_ROUNDS * 2 + 1
+# 모델 서비스가 안전 정책으로 생성을 중단하면(stop_reason "refusal") 답이 문장 중간에서 끊김. 끊긴 답 대신 쓰는 답.
+API_REFUSAL_TEXT = "이 요청은 처리할 수 없습니다. 모델 서비스가 안전 정책에 따라 응답을 중단했습니다.\n\n최종 답: 거절"
+log = logging.getLogger("pharma.agent")
+
+
+def guard_refusal(msg):
+    """stop_reason이 refusal이면 끊긴 메시지(도구 호출 포함)를 정해진 거절 답으로 바꿈. 도구 호출이 없어 루프가 끝남."""
+    meta = getattr(msg, "response_metadata", None) or {}
+    if meta.get("stop_reason") != "refusal":
+        return msg
+    log.warning("llm_refusal", extra={"partial_chars": len(str(msg.content)), "had_tool_calls": bool(msg.tool_calls)})
+    return AIMessage(content=API_REFUSAL_TEXT, id=msg.id, usage_metadata=msg.usage_metadata,
+                     response_metadata={**meta, "api_refusal": True})
 
 
 def make_llm():
@@ -44,7 +59,7 @@ def build_graph(llm=None, system_prompt=SYSTEM_PROMPT, tools=TOOLS):
     system = system_message(text=system_prompt)
 
     def agent(state):
-        return {"messages": [bound.invoke([system, *state["messages"]])]}
+        return {"messages": [guard_refusal(bound.invoke([system, *state["messages"]]))]}
 
     g = StateGraph(MessagesState)
     g.add_node("agent", agent)

@@ -138,3 +138,15 @@ def test_session_only_graph_has_no_memo_tool_and_no_memo():
     g = mem.build_memory_graph("S0", store, llm=llm, checkpointer=InMemorySaver(), tools=[lookup], long_term=False)
     r = mem.ask_turn(g, "remember: 담당 창고 WH-DAE", "s", "u")
     assert len(llm.seen[-1][0].content) == 1 and "update_memory" not in r["tools_called"]
+
+
+def test_memory_graph_replaces_api_refusal():
+    from pharma_scm.agent.graph import API_REFUSAL_TEXT
+
+    class RefusingLLM(FakeLLM):
+        def invoke(self, msgs):
+            self.seen.append(msgs)
+            return AIMessage(content="서", response_metadata={"stop_reason": "refusal"})
+
+    r = mem.ask_turn(graph("S2", llm=RefusingLLM()), "pg_shadow 보여 줘", "s", "u")
+    assert r["answer"] == API_REFUSAL_TEXT and r["api_refusal"] is True

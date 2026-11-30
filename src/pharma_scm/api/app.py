@@ -252,7 +252,7 @@ def create_app(settings, agent_factory=None, ready_checks=None, memo_store=None)
         info = {"key_id": key_id, "question_chars": len(body.question), "latency_ms": latency_ms,
                 "trace_id": result.get("trace_id"),
                 "tools_called": result["tools_called"], "tokens": result["tokens"],
-                "stages": cb.stages, "error": result["error"]}
+                "stages": cb.stages, "error": result["error"], "api_refusal": result.get("api_refusal", False)}
         if result["error"] == "loop_limit":
             log.warning("ask_loop_limit", extra=info)
             raise ApiError(508, "loop_limit", "도구 호출 횟수 상한에 걸려 답을 만들지 못했다")

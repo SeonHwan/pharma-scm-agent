@@ -20,7 +20,7 @@ from langgraph.prebuilt import ToolNode, tools_condition
 
 import time
 
-from .graph import MAX_TOOL_ROUNDS, make_llm
+from .graph import MAX_TOOL_ROUNDS, guard_refusal, make_llm
 from .observability import UsageCallback
 from .prompt import SYSTEM_PROMPT_MEMORY
 from .tools import TOOLS
@@ -260,7 +260,7 @@ def build_memory_graph(mode, memo_store, llm=None, summarizer=None, checkpointer
         uid = (config.get("configurable") or {}).get("user_id")
         memo = memo_store.get(uid) if uid and long_term else ""
         system = system_blocks(memo, state.get("summary") or "", system_prompt)
-        return {"messages": [bound.invoke([system, *context_messages(state["messages"], mode)])]}
+        return {"messages": [guard_refusal(bound.invoke([system, *context_messages(state["messages"], mode)]))]}
 
     g = StateGraph(MemState)
     g.add_node("prepare", prepare)
@@ -292,6 +292,7 @@ def ask_turn(graph, question, session_id, user_id=None, callbacks=None):
              for m in cur if isinstance(m, AIMessage) for c in m.tool_calls]
     f = final_ai(cur) if error is None else None
     return {"question": question, "answer": _text(f.content) if f is not None else None,
+            "api_refusal": bool(f is not None and (f.response_metadata or {}).get("api_refusal")),
             "tool_calls": calls, "tools_called": usage.tools, "tokens": usage.tokens, "error": error,
             "latency_s": round(time.perf_counter() - t0, 2),
             "summary_usage": state.get("turn_summary_usage") or {"input": 0, "output": 0, "calls": 0},
