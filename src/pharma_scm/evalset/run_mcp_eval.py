@@ -117,7 +117,7 @@ async def client_session(url, key, turns, llm):
     transport = streamable_http_client(url, http_client=create_mcp_http_client(headers={"X-API-Key": key}))
     out = []
     async with Client(transport) as c:
-        tools = [{"name": t.name, "description": t.description, "input_schema": t.inputSchema}
+        tools = [{"name": t.name, "description": t.description, "input_schema": t.input_schema}
                  for t in (await c.list_tools()).tools]
         system = [{"type": "text", "text": CLIENT_SYSTEM, "cache_control": {"type": "ephemeral"}}]
         messages = []
@@ -148,7 +148,7 @@ async def client_session(url, key, turns, llm):
                     txt = "".join(getattr(x, "text", "") for x in r.content)
                     calls.append({"name": b.name, "args": b.input, "result": txt})
                     results.append({"type": "tool_result", "tool_use_id": b.id, "content": txt,
-                                    **({"is_error": True} if r.isError else {})})
+                                    **({"is_error": True} if r.is_error else {})})
                 messages.append({"role": "user", "content": results})
             else:
                 stop = "client_round_limit"
@@ -203,6 +203,9 @@ def run(convs, run_id, budget, workers):
                     except (anthropic.AuthenticationError, anthropic.PermissionDeniedError,
                             anthropic.BadRequestError) as e:  # 잔액 부족·인증·요청 형식: 기록하지 않고 멈춤
                         stop = e
+                        continue
+                    except Exception as e:  # 그 대화만 기록하지 않고 계속(다시 실행하면 그 대화만 다시 함)
+                        print(f"  실패(기록 안 함): {type(e).__name__}: {str(e)[:200]}")
                         continue
                     (out_dir / f"{rec['id']}.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1,
                                                                           default=str), encoding="utf-8")
