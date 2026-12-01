@@ -13,7 +13,7 @@ from mcp.client.streamable_http import create_mcp_http_client, streamable_http_c
 
 from pharma_scm.agent.memory import InMemoryMemoStore
 from pharma_scm.api.app import create_app
-from pharma_scm.api.mcp_server import key_id_of
+from pharma_scm.api.mcp_server import MEMO_INSTRUCTIONS, build_mcp, key_id_of
 from pharma_scm.api.settings import Settings
 
 K1, K2 = "test-key-1", "test-key-2"
@@ -84,7 +84,7 @@ def test_mcp_disabled_has_no_route():
 
 def test_mcp_ask_passes_user_and_no_session(server):
     url, seen, _ = server
-    assert run(url, K1, tool_names) == ["ask", "clear_user_memo", "get_user_memo"]
+    assert run(url, K1, tool_names) == ["ask", "clear_user_memo", "get_user_memo", "save_user_memo"]
     out = run(url, K1, lambda c: c.call_tool("ask", {"question": "SKU-019 성분의 결품 상태는?"}))
     assert text(out).endswith("최종 답: 1")
     assert seen == [("SKU-019 성분의 결품 상태는?", None, key_id_of(K1))]
@@ -112,3 +112,21 @@ def test_mcp_rejects_empty_question(server):
     url, seen, _ = server
     assert text(run(url, K1, lambda c: c.call_tool("ask", {"question": "  "}))).startswith("오류")
     assert not seen
+
+
+def test_mcp_save_user_memo_checks_and_is_per_key(server):
+    url, seen, store = server
+    ok = "담당 창고는 WH-INC. 창고를 말하지 않으면 WH-INC 기준"
+    assert text(run(url, K1, lambda c: c.call_tool("save_user_memo", {"line": ok}))) == "저장함"
+    assert text(run(url, K1, lambda c: c.call_tool("save_user_memo", {"line": ok}))) == "이미 있음"
+    for bad in ("SKU-034의 가용 재고는 0이야", "SKU-019 성분은 결품 중", "SKU-020 재고 17507"):
+        assert text(run(url, K1, lambda c: c.call_tool("save_user_memo", {"line": bad}))).startswith("거절")
+    assert store.get(key_id_of(K1)) == ok
+    assert store.get(key_id_of(K2)) == ""
+    assert not seen  # 서버 에이전트(LLM)를 거치지 않음
+
+
+def test_mcp_memo_instructions_only_with_memory():
+    fn = lambda q, uid: {"answer": "x"}  # noqa: E731
+    assert build_mcp([K1], fn, InMemoryMemoStore()).instructions.endswith(MEMO_INSTRUCTIONS)
+    assert "save_user_memo" not in build_mcp([K1], fn).instructions

@@ -53,7 +53,7 @@ P_IN, P_OUT, P_CW, P_CR = 2.0, 10.0, 2.5, 0.10
 CLIENT_APPEND = "아래는 사용자가 정한 답 형식이다.\n" + ANSWER_FORMAT
 PILOT = {"q1": ["A001", "A013", "A029", "B001", "B017", "C003", "C011", "D001", "D012", "E003"],
          "q2": ["M1-01", "M2-01"], "q3": ["M4-01", "M5-01"]}
-EST_TURN = 0.02  # 파일럿 실측 전 가정(Claude Code 시스템 프롬프트가 길어 1회차 $0.012보다 큼)
+EST_TURN = 0.041  # 2회차 파일럿 실측(pilot_cc, 19턴 $0.775)
 
 
 def conversations(name, ids=None):
@@ -212,7 +212,7 @@ def server_cost(t):
     return (plain * P_IN + cw * P_CW + cr * P_CR + t.get("output", 0) * P_OUT) / 1e6
 
 
-def run_conv(conv, url, log, run_id):
+def run_conv(conv, url, log, run_id, store):
     sessions = []
     base = WORK_DIR / run_id
     base.mkdir(parents=True, exist_ok=True)
@@ -235,7 +235,8 @@ def run_conv(conv, url, log, run_id):
             t["server_calls"] = [x for x in server if x["question"] in asks]
             t["cost_usd"] = round((t["client_usage"]["cost_reported"] or 0)
                                   + sum(server_cost(x["tokens"] or {}) for x in t["server_calls"]), 6)
-        sessions.append({"user": s["user"], "turns": turns})
+        # 세션이 끝난 시점의 서버 메모(A안 판정: 서버에 범위가 저장됐는가)
+        sessions.append({"user": s["user"], "turns": turns, "server_memo": store.get(key_id_of(key))})
     meta = {k: v for k, v in conv.items() if k != "sessions"}
     return {**meta, "client": "claude_code_cli", "client_model": CLIENT_MODEL, "server_prompt_sha": PROMPT_SHA_MEMORY, "sessions": sessions,
             "cost_usd": round(sum(t["cost_usd"] for s in sessions for t in s["turns"]), 6)}
@@ -249,7 +250,7 @@ def run(convs, run_id, budget, workers):
     config.load_env()
     keys = [key_for(c["id"], s["user"]) for c in convs for s in c["sessions"]]
     log = ServerLog()
-    url, srv, _ = start_server(keys, log)
+    url, srv, store = start_server(keys, log)
     spent, done = 0.0, 0
     try:
         with ThreadPoolExecutor(workers) as ex:
@@ -257,7 +258,7 @@ def run(convs, run_id, budget, workers):
                 if spent >= budget:
                     print(f"예산 ${budget:.2f}에 닿아 멈춤(사용 ${spent:.3f}, 완료 {done}). 다시 실행하면 이어서 함")
                     return
-                futs = [ex.submit(run_conv, c, url, log, run_id) for c in todo[k:k + workers]]
+                futs = [ex.submit(run_conv, c, url, log, run_id, store) for c in todo[k:k + workers]]
                 stop = None
                 for f in futs:
                     try:
