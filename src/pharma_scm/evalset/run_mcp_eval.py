@@ -7,7 +7,8 @@
   - 턴마다 `claude -p`(질문은 표준 입력), 같은 세션의 다음 턴은 `--resume <세션 ID>`로 대화를 이어 감
   - 실행 옵션: 모델(Sonnet 5.5), 채점용 답 형식(`--append-system-prompt`), 우리 서버 도구 허용(`--allowedTools`,
     사용자가 "항상 허용"을 누르는 것과 같음), 턴당 모델 호출 상한. 그 밖의 설정은 이 PC의 Claude Code 그대로
-  - 과금: .env의 ANTHROPIC_API_KEY(Console). Claude Code는 API 키가 있으면 로그인보다 먼저 씀
+  - 클라이언트 인증(--client-auth): api(기본, .env의 ANTHROPIC_API_KEY로 Console 과금) 또는 subscription
+    (API 키를 빼서 이 PC에 로그인된 claude.ai 구독으로 동작. 이때 비용 합계·예산은 서버 에이전트(Console)만 셈)
   - 거절 대체(fallbacks)는 쓰지 않음: 다른 모델이 답하면 측정이 흐려짐
 - 사용자 구분: (대화, 사용자)마다 API 키를 따로 만들어 메모가 대화끼리 섞이지 않게 함. 메모는 메모리 내 저장소
 결과: data/mcp_runs/<run_id>/<id>.json (이미 있으면 건너뜀). run_id는 <묶음>_cc_<서버 프롬프트 해시>
@@ -47,12 +48,14 @@ CLAUDE = shutil.which("claude") or "claude"
 SERVER = "pharma"  # claude mcp add의 서버 이름. 도구 이름은 mcp__pharma__ask
 TOOL_PREFIX = f"mcp__{SERVER}__"
 WORK_DIR = Path(tempfile.gettempdir()) / "pharma-mcp-eval"  # 세션마다 이 아래에 새 폴더
+CLIENT_AUTH = {"mode": "api"}  # main에서 --client-auth로 정함
 MCP_CONFIG_LOCK = threading.Lock()  # claude mcp add/remove는 ~/.claude.json을 고치므로 한 번에 하나씩
 # 서버 비용 계산용 단가, 달러 / 백만 토큰(Sonnet 5.5: 입력 2, 출력 10, 캐시 쓰기 1.25배, 캐시 읽기 0.10)
 P_IN, P_OUT, P_CW, P_CR = 2.0, 10.0, 2.5, 0.10
 CLIENT_APPEND = "아래는 사용자가 정한 답 형식이다.\n" + ANSWER_FORMAT
 PILOT = {"q1": ["A001", "A013", "A029", "B001", "B017", "C003", "C011", "D001", "D012", "E003"],
          "q2": ["M1-01", "M2-01"], "q3": ["M4-01", "M5-01"]}
+EST_SERVER_TURN = 0.006  # 서버 에이전트만(/ask 기준선 실측 $0.0056)
 EST_TURN = 0.041  # 2회차 파일럿 실측(pilot_cc, 19턴 $0.775)
 
 
@@ -81,7 +84,11 @@ class StopRun(Exception):
 
 def claude_env():
     """이 하니스를 Claude Code 세션 안에서 돌리면 그 세션의 변수(CLAUDE_EFFORT 등)가 하위 Claude Code로 넘어가므로 뺌."""
-    return {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "MCP_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "MCP_"))}
+    if CLIENT_AUTH["mode"] == "subscription":  # API 키가 없으면 Claude Code는 로그인된 구독을 씀
+        env.pop("ANTHROPIC_API_KEY", None)
+        env.pop("ANTHROPIC_AUTH_TOKEN", None)
+    return env
 
 
 def claude(args, cwd, stdin=None, timeout=600):
@@ -132,6 +139,9 @@ def ask_turn(folder, question, session_id):
     if res.get("is_error") and (res.get("api_error_status") in (401, 402, 403)
                                 or any(w in text.lower() for w in ("credit balance", "invalid api key"))):
         raise StopRun(text[:200])
+    if res.get("is_error") and (res.get("api_error_status") == 429
+                                or any(w in text.lower() for w in ("usage limit", "limit reached", "hit your limit"))):
+        raise StopRun(text[:200])
     calls, by_id = [], {}
     for e in events:
         for b in (e.get("message") or {}).get("content") or []:
@@ -151,7 +161,8 @@ def ask_turn(folder, question, session_id):
                              "usage": res.get("usage"), "model_usage": res.get("modelUsage"),
                              "subtype": res.get("subtype"), "is_error": res.get("is_error")},
             "client_init": {"tools": init.get("tools"), "mcp_servers": init.get("mcp_servers"),
-                            "model": init.get("model"), "claude_code_version": init.get("claude_code_version")},
+                            "model": init.get("model"), "claude_code_version": init.get("claude_code_version"),
+                            "api_key_source": init.get("apiKeySource")},
             "session_id": res.get("session_id") or session_id, "latency_s": round(time.perf_counter() - t0, 2)}
 
 
@@ -233,12 +244,14 @@ def run_conv(conv, url, log, run_id, store):
                 t["grade"] = {"pass": ok, "reason": why}
             asks = [c["args"].get("question", "") for c in t["client_calls"] if c["name"] == "ask"]
             t["server_calls"] = [x for x in server if x["question"] in asks]
-            t["cost_usd"] = round((t["client_usage"]["cost_reported"] or 0)
-                                  + sum(server_cost(x["tokens"] or {}) for x in t["server_calls"]), 6)
+            t["server_cost_usd"] = round(sum(server_cost(x["tokens"] or {}) for x in t["server_calls"]), 6)
+            # 구독 인증이면 클라이언트 비용은 Console로 나가지 않음(보고값은 client_usage에 기록만)
+            client = 0 if CLIENT_AUTH["mode"] == "subscription" else (t["client_usage"]["cost_reported"] or 0)
+            t["cost_usd"] = round(client + t["server_cost_usd"], 6)
         # 세션이 끝난 시점의 서버 메모(A안 판정: 서버에 범위가 저장됐는가)
         sessions.append({"user": s["user"], "turns": turns, "server_memo": store.get(key_id_of(key))})
     meta = {k: v for k, v in conv.items() if k != "sessions"}
-    return {**meta, "client": "claude_code_cli", "client_model": CLIENT_MODEL, "server_prompt_sha": PROMPT_SHA_MEMORY, "sessions": sessions,
+    return {**meta, "client": "claude_code_cli", "client_auth": CLIENT_AUTH["mode"], "client_model": CLIENT_MODEL, "server_prompt_sha": PROMPT_SHA_MEMORY, "sessions": sessions,
             "cost_usd": round(sum(t["cost_usd"] for s in sessions for t in s["turns"]), 6)}
 
 
@@ -291,13 +304,16 @@ def main():
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--budget", type=float, default=2.0)
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--client-auth", choices=["api", "subscription"], default="api")
     a = ap.parse_args()
+    CLIENT_AUTH["mode"] = a.client_auth
     convs = conversations(a.set, a.ids.split(",") if a.ids else None)
     run_id = f"{a.set}_cc_{PROMPT_SHA_MEMORY[:8]}" + (f"_{a.tag}" if a.tag else "")
     turns = sum(len(s["turns"]) for c in convs for s in c["sessions"])
     ver = subprocess.run([CLAUDE, "--version"], capture_output=True, text=True).stdout.strip()
     print(f"클라이언트 Claude Code {ver}({CLAUDE}), 모델 {CLIENT_MODEL}, 서버 프롬프트 {PROMPT_SHA_MEMORY}, run_id {run_id}")
-    print(f"대상 {len(convs)}개, {turns}턴, 추정 비용 약 ${turns * EST_TURN:.2f}")
+    est = EST_SERVER_TURN if a.client_auth == "subscription" else EST_TURN
+    print(f"대상 {len(convs)}개, {turns}턴, 클라이언트 인증 {a.client_auth}, 추정 Console 비용 약 ${turns * est:.2f}")
     if a.run:
         run(convs, run_id, a.budget, a.workers)
 
