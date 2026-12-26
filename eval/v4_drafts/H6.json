@@ -1,0 +1,151 @@
+{
+ "type": "H6",
+ "model": "gpt-6.2-sol",
+ "effort": "medium",
+ "usage": {
+  "input": 14638,
+  "output": 4137,
+  "latency_s": 52.9,
+  "status": "completed"
+ },
+ "candidates": [
+  {
+   "question": "2026-11-01 기준 냉장 품목 중 세 창고 각각에 가용 재고가 있고, 어느 창고에도 만료되지 않은 격리 로트가 없는 SKU를 알려 주세요. 30개를 넘으면 SKU 오름차순으로 처음 30개만 답해 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SELECT p.sku FROM products p JOIN inventory_lots l ON l.sku=p.sku WHERE p.storage_condition='냉장' AND l.expiry_date>=DATE '2026-11-01' GROUP BY p.sku HAVING COUNT(DISTINCT l.warehouse) FILTER (WHERE l.lot_status='available' AND l.quantity>0)=3 AND COUNT(*) FILTER (WHERE l.lot_status='quarantine')=0 ORDER BY p.sku LIMIT 30;",
+   "why_hard": "세 창고 충족은 로트 수가 아닌 창고 수로 판정해야 하고, 격리 로트를 WHERE에서 먼저 빼면 격리 로트가 없다는 조건을 검증할 수 없다."
+  },
+  {
+   "question": "2026-11-01 기준 전체 가용 재고는 안전재고 이상이지만 세 창고 중 어느 한 곳의 가용 재고만으로도 안전재고에 도달할 수 없는 SKU를, 안전재고가 큰 순서대로 최대 20개 알려 주세요. 안전재고가 같으면 SKU 오름차순으로 골라 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH w AS (SELECT sku, warehouse, SUM(quantity) AS qty FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku, warehouse) SELECT p.sku FROM products p LEFT JOIN w ON w.sku=p.sku GROUP BY p.sku, p.safety_stock HAVING COALESCE(SUM(w.qty),0)>=p.safety_stock AND GREATEST(COALESCE(MAX(w.qty),0),0)<p.safety_stock ORDER BY p.safety_stock DESC,p.sku LIMIT 20;",
+   "why_hard": "전체 합계와 창고별 최대 합계가 서로 다른 기준이며, 창고 합계 대신 개별 로트 최대치를 쓰면 결과가 달라진다."
+  },
+  {
+   "question": "2026-11-01에 가용 재고가 있지만, 그 재고에 포함된 양수 수량 로트의 유통기한이 모두 정확히 2026-11-01인 SKU를 알려 주세요. 30개를 넘으면 SKU 오름차순으로 처음 30개만 답해 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SELECT sku FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku HAVING SUM(quantity)>0 AND COUNT(*) FILTER (WHERE quantity>0 AND expiry_date>DATE '2026-11-01')=0 ORDER BY sku LIMIT 30;",
+   "why_hard": "기준일 당일 만료분은 가용하지만, 당일 만료 로트가 하나 있다는 사실만으로는 이후 만료되는 가용 로트가 없다고 볼 수 없다."
+  },
+  {
+   "question": "2026-11-01 기준 미입고 발주가 적어도 한 건 있고 그 미입고 발주의 예상 입고일이 모두 기준일보다 앞선 SKU를, 미입고 발주 건수가 많은 순서대로 최대 20개 알려 주세요. 건수가 같으면 SKU 오름차순으로 골라 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SELECT sku FROM purchase_orders WHERE status='open' AND received_date IS NULL GROUP BY sku HAVING MAX(expected_date)<DATE '2026-11-01' ORDER BY COUNT(*) DESC,sku LIMIT 20;",
+   "why_hard": "지연 발주를 먼저 필터링하면 당일 또는 이후 입고 예정인 미입고 발주가 섞인 SKU도 통과한다."
+  },
+  {
+   "question": "2026년 8~10월에 발주한 이력이 있으면서, 그 기간에 품목 마스터에 등록된 공급사로 발주한 건은 하나도 없는 SKU를 알려 주세요. 30개를 넘으면 SKU 오름차순으로 처음 30개만 답해 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SELECT p.sku FROM products p JOIN purchase_orders o ON o.sku=p.sku WHERE o.order_date>=DATE '2026-11-01'-INTERVAL '3 months' AND o.order_date<DATE '2026-11-01' GROUP BY p.sku HAVING COUNT(*) FILTER (WHERE o.supplier_id=p.supplier_id)=0 ORDER BY p.sku LIMIT 30;",
+   "why_hard": "발주가 전혀 없는 품목은 제외해야 하며, 등록 공급사와 다른 발주가 한 건 있어도 등록 공급사 발주가 섞여 있으면 탈락이다."
+  },
+  {
+   "question": "2026년 10월 판매 주문에 등장했지만, 그 SKU가 포함된 10월 주문 중 서로 다른 SKU가 두 종류 이상인 주문은 하나도 없는 품목을 알려 주세요. 주문은 order_id로 구분하고, 30개를 넘으면 SKU 오름차순으로 처음 30개만 답해 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH lines AS (SELECT DISTINCT order_id,sku FROM sales_orders WHERE order_date>=DATE '2026-11-01'-INTERVAL '1 month' AND order_date<DATE '2026-11-01'), baskets AS (SELECT order_id,COUNT(*) AS kinds FROM lines GROUP BY order_id) SELECT l.sku FROM lines l JOIN baskets b USING (order_id) GROUP BY l.sku HAVING MAX(b.kinds)=1 ORDER BY l.sku LIMIT 30;",
+   "why_hard": "동일 SKU의 복수 주문 행은 복수 SKU 주문이 아니며, 단일 SKU 주문과 복수 SKU 주문에 모두 등장한 품목은 제외해야 한다."
+  },
+  {
+   "question": "2026년 8~10월 각 달에 판매 주문 행이 하나 이상 있고, 세 달 모두에서 late_delivery가 참인 행이 하나도 없는 SKU를 알려 주세요. 주문 상태나 시장으로는 거르지 말고, 30개를 넘으면 SKU 오름차순으로 처음 30개만 답해 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SELECT sku FROM sales_orders WHERE order_date>=DATE '2026-11-01'-INTERVAL '3 months' AND order_date<DATE '2026-11-01' GROUP BY sku HAVING COUNT(DISTINCT DATE_TRUNC('month',order_date))=3 AND NOT BOOL_OR(late_delivery) ORDER BY sku LIMIT 30;",
+   "why_hard": "지연 행을 먼저 버리면 지연이 있었던 품목이 살아남고, 주문 행 세 개를 세는 것만으로는 매달 주문이 있었는지 확인할 수 없다."
+  },
+  {
+   "question": "2026년 10월에 실제 입고된 발주가 있고, 해당 월에 입고된 발주가 모두 발주서에 적힌 공급사의 평균 리드타임을 초과한 SKU를 알려 주세요. 실제 리드타임은 입고일에서 발주일을 뺀 일수로 계산하고, 30개를 넘으면 SKU 오름차순으로 처음 30개만 답해 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SELECT o.sku FROM purchase_orders o JOIN suppliers s ON s.supplier_id=o.supplier_id WHERE o.status='received' AND o.received_date>=DATE '2026-11-01'-INTERVAL '1 month' AND o.received_date<DATE '2026-11-01' GROUP BY o.sku HAVING BOOL_AND(o.received_date-o.order_date>s.lead_time_days_mean) ORDER BY o.sku LIMIT 30;",
+   "why_hard": "기간은 발주일이 아니라 입고일로 자르고, 품목의 기본 공급사가 아닌 각 발주서의 공급사 평균을 적용해야 한다."
+  },
+  {
+   "question": "2026-11-01 기준 가용 재고가 0이지만, 한 창고에는 만료된 available 로트가 있고 그와 다른 창고에는 아직 만료되지 않은 quarantine 로트가 있는 SKU를 알려 주세요. 30개를 넘으면 SKU 오름차순으로 처음 30개만 답해 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SELECT p.sku FROM products p WHERE COALESCE((SELECT SUM(a.quantity) FROM inventory_lots a WHERE a.sku=p.sku AND a.lot_status='available' AND a.expiry_date>=DATE '2026-11-01'),0)=0 AND EXISTS (SELECT 1 FROM inventory_lots e JOIN inventory_lots q ON q.sku=e.sku AND q.warehouse<>e.warehouse WHERE e.sku=p.sku AND e.lot_status='available' AND e.expiry_date<DATE '2026-11-01' AND q.lot_status='quarantine' AND q.expiry_date>=DATE '2026-11-01') ORDER BY p.sku LIMIT 30;",
+   "why_hard": "가용 재고가 없다는 조건과 두 종류의 제외 로트가 서로 다른 창고에 존재한다는 조건을 별도로 검증해야 한다."
+  },
+  {
+   "question": "2026년 10월에 판매 주문 행이 두 개 이상의 시장에 있었고, late_delivery가 참인 행이 있었던 시장은 정확히 한 곳뿐인 SKU를 알려 주세요. 30개를 넘으면 SKU 오름차순으로 처음 30개만 답해 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SELECT sku FROM sales_orders WHERE order_date>=DATE '2026-11-01'-INTERVAL '1 month' AND order_date<DATE '2026-11-01' GROUP BY sku HAVING COUNT(DISTINCT market)>=2 AND COUNT(DISTINCT market) FILTER (WHERE late_delivery)=1 ORDER BY sku LIMIT 30;",
+   "why_hard": "지연 건수가 아니라 지연 시장 수를 세어야 하며, 유일한 지연 시장에서 모든 주문이 지연됐을 필요는 없다."
+  },
+  {
+   "question": "2026-11-01 기준 가용 재고가 안전재고와 정확히 같고, 예상 입고일이 기준일 당일 또는 이후인 미입고 발주가 하나도 없는 SKU를 알려 주세요. 30개를 넘으면 SKU 오름차순으로 처음 30개만 답해 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH a AS (SELECT sku,SUM(quantity) AS qty FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku) SELECT p.sku FROM products p LEFT JOIN a USING (sku) WHERE COALESCE(a.qty,0)=p.safety_stock AND NOT EXISTS (SELECT 1 FROM purchase_orders o WHERE o.sku=p.sku AND o.status='open' AND o.received_date IS NULL AND o.expected_date>=DATE '2026-11-01') ORDER BY p.sku LIMIT 30;",
+   "why_hard": "미입고 발주가 아예 없는 경우와 지연된 미입고 발주만 있는 경우는 모두 포함되지만, 기준일 당일 입고 예정인 미입고 발주가 있으면 제외된다."
+  },
+  {
+   "question": "2026-11-01 기준 가용 재고가 안전재고 미만인 SKU 중 같은 generic_name의 다른 SKU가 하나라도 안전재고 이상이면 제외하고, 남은 SKU를 부족 수량이 큰 순서대로 최대 20개 알려 주세요. 부족 수량이 같으면 SKU 오름차순으로 골라 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH a AS (SELECT sku,SUM(quantity) AS qty FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku), d AS (SELECT p.sku,p.generic_name,p.safety_stock-COALESCE(a.qty,0) AS gap FROM products p LEFT JOIN a USING (sku)) SELECT d.sku FROM d WHERE d.gap>0 AND NOT EXISTS (SELECT 1 FROM d s WHERE s.generic_name=d.generic_name AND s.sku<>d.sku AND s.gap<=0) ORDER BY d.gap DESC,d.sku LIMIT 20;",
+   "why_hard": "부족 SKU만 남긴 뒤 같은 성분의 다른 SKU를 검사하면 비교 대상에서 안전재고 이상인 SKU가 이미 사라진다."
+  },
+  {
+   "question": "2026-11-01 기준 구성이 두 SKU 이상이고 구성 SKU 모두가 각자의 안전재고 미만인 성분을 골라, 구성 SKU 수가 많은 순으로 최대 12개 성분의 외부 결품 상태별 성분 수를 알려 주세요. 동률은 generic_name 오름차순으로 고르고, 네 상태를 0건인 경우도 포함해 적어 주세요.",
+   "gold_kind": "status_counts",
+   "expected_tools": [
+    "query_db",
+    "get_shortage"
+   ],
+   "verify": "WITH a AS (SELECT sku,SUM(quantity) AS qty FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku) SELECT p.generic_name FROM products p LEFT JOIN a USING (sku) GROUP BY p.generic_name HAVING COUNT(*)>=2 AND BOOL_AND(COALESCE(a.qty,0)<p.safety_stock) ORDER BY COUNT(*) DESC,p.generic_name LIMIT 12; 각 반환명 그대로 get_shortage를 한 번씩 호출하고 summary_status별로 성분을 한 번씩 집계한다.",
+   "why_hard": "성분 단위 총재고 비교로는 구성 SKU마다 부족한지 알 수 없고, 외부 포장 기록 수와 성분 수도 구분해야 한다."
+  },
+  {
+   "question": "2026년 10월에 판매 주문 행이 하나라도 있었지만 해당 성분의 어떤 SKU에도 10월 판매 주문 지연 표시(late_delivery=true)가 없었던 성분을, 10월 판매 주문 수량 합계가 큰 순서대로 최대 12개 골라 외부 결품 상태별 성분 수를 알려 주세요. 동률은 generic_name 오름차순으로 고르고, 네 상태를 0건인 경우도 포함해 적어 주세요.",
+   "gold_kind": "status_counts",
+   "expected_tools": [
+    "query_db",
+    "get_shortage"
+   ],
+   "verify": "SELECT p.generic_name FROM sales_orders s JOIN products p USING (sku) WHERE s.order_date>=DATE '2026-11-01'-INTERVAL '1 month' AND s.order_date<DATE '2026-11-01' GROUP BY p.generic_name HAVING NOT BOOL_OR(s.late_delivery) ORDER BY SUM(s.quantity) DESC,p.generic_name LIMIT 12; 각 generic_name을 get_shortage로 정확히 조회하고 summary_status를 기준으로 성분별 한 건을 집계한다.",
+   "why_hard": "지연 행을 제거한 뒤 판매량을 합산하면 지연이 있었던 성분도 뽑히고, SKU별로 먼저 순위를 매기면 성분 순위가 달라진다."
+  },
+  {
+   "question": "2026-11-01 기준 예상 입고일이 지난 미입고 발주가 하나라도 있지만 같은 성분의 어떤 SKU에도 기준일 당일 또는 이후 입고 예정인 미입고 발주가 없는 성분을, 지연된 미입고 발주 수량 합계가 큰 순으로 최대 12개 골라 외부 결품 상태별 성분 수를 알려 주세요. 동률은 generic_name 오름차순으로 고르고, 네 상태를 0건인 경우도 포함해 적어 주세요.",
+   "gold_kind": "status_counts",
+   "expected_tools": [
+    "query_db",
+    "get_shortage"
+   ],
+   "verify": "SELECT p.generic_name FROM purchase_orders o JOIN products p USING (sku) WHERE o.status='open' AND o.received_date IS NULL GROUP BY p.generic_name HAVING MAX(o.expected_date)<DATE '2026-11-01' ORDER BY SUM(o.quantity) DESC,p.generic_name LIMIT 12; 각 반환명을 get_shortage에 그대로 넘겨 summary_status별로 세고, similar_names와 record_count는 집계에 포함하지 않는다.",
+   "why_hard": "다른 SKU에 당일 또는 미래 입고 예정 건이 있어도 성분 전체가 탈락하므로 SKU별 지연 목록을 단순히 성분으로 합치면 틀린다."
+  }
+ ]
+}

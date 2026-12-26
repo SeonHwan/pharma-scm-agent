@@ -1,0 +1,1 @@
+allowed_cidrs = ["<내 공인 IP>/32"]

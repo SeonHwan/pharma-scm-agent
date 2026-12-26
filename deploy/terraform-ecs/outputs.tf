@@ -1,0 +1,7 @@
+output "rds_address" {
+  value = aws_db_instance.main.address
+}
+
+output "github_deploy_role_arn" {
+  value = aws_iam_role.github_deploy.arn
+}

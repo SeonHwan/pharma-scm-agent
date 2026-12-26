@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export PGHOST="${PGHOST:-localhost}" PGPORT="${PGPORT:-5433}" PGPASSWORD="${PGPASSWORD:-local-dev-only}"
+psql_admin() { psql -v ON_ERROR_STOP=1 -q -U pharma_admin -d pharma "$@"; }
+
+echo "1) 읽기 전용 역할 생성(덤프의 GRANT가 역할을 필요로 한다)"
+psql_admin <<SQL
+CREATE ROLE pharma_ro  LOGIN PASSWORD '${PGPASSWORD}';
+CREATE ROLE pharma_ext LOGIN PASSWORD '${PGPASSWORD}';
+SQL
+
+echo "2) 덤프 복원"
+gunzip -c deploy/pharma.sql.gz | psql_admin
+
+echo "3) 역할 설정 적용(pg_dump는 역할별 설정을 담지 않는다)"
+psql_admin <<'SQL'
+ALTER ROLE pharma_ro  SET default_transaction_read_only = on;
+ALTER ROLE pharma_ro  SET statement_timeout = '5s';
+ALTER ROLE pharma_ext SET default_transaction_read_only = on;
+ALTER ROLE pharma_ext SET statement_timeout = '5s';
+SQL
+
+echo "4) 행 수 확인"
+actual="$(psql_admin -At -F: -c "SELECT 'products', count(*) FROM products UNION ALL SELECT 'sales_orders', count(*) FROM sales_orders UNION ALL SELECT 'inventory_lots', count(*) FROM inventory_lots UNION ALL SELECT 'shortage_events', count(*) FROM shortage_events")"
+expected="products:90
+sales_orders:180519
+inventory_lots:228
+shortage_events:1622"
+echo "$actual"
+[ "$actual" = "$expected" ] || { echo "행 수가 기대값과 다르다" >&2; exit 1; }
+echo "완료"

@@ -1,0 +1,91 @@
+name: deploy
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "src/**"
+      - "sop/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "Dockerfile"
+  workflow_dispatch:
+    inputs:
+      approve_cost:
+        description: "평가 게이트가 LLM을 약 10회 호출한다(입력 약 2.5만 토큰). 비용을 승인하면 체크"
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    if: >-
+      github.ref == 'refs/heads/master' &&
+      ((github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.approve_cost))
+    uses: ./.github/workflows/_checks.yml
+    with:
+      run_tests: true
+      run_smoke: true
+      run_prefix: gate
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  deploy:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ap-northeast-2
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: AWS 역할 맡기(OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: ECR 로그인
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: 이미지 빌드와 push
+        id: image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          IMAGE="${REGISTRY}/pharma-scm-agent:${GITHUB_SHA::7}"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "uri=${IMAGE}" >> "$GITHUB_OUTPUT"
+
+      - name: 현재 태스크 정의 받기
+        run: |
+          aws ecs describe-task-definition --task-definition pharma-scm-agent \
+            --query taskDefinition > task-definition.json
+
+      - name: 이미지 교체
+        id: render
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: api
+          image: ${{ steps.image.outputs.uri }}
+
+      - name: 서비스 배포
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render.outputs.task-definition }}
+          service: pharma-api
+          cluster: pharma-cluster
+          wait-for-service-stability: true

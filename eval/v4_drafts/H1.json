@@ -1,0 +1,148 @@
+{
+ "type": "H1",
+ "model": "gpt-6.2-sol",
+ "effort": "medium",
+ "usage": {
+  "input": 14622,
+  "output": 5002,
+  "latency_s": 61.8,
+  "status": "completed"
+ },
+ "candidates": [
+  {
+   "question": "2026-11-01에 안전재고가 부족한 냉장 SKU 중, 예상 입고일이 2026-11-01부터 11-14까지인 미입고 발주를 전량 더해도 안전재고에 못 미치는 SKU는 몇 개인가요?",
+   "gold_kind": "number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH inv AS (SELECT sku, SUM(quantity) AS qty FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku), inbound AS (SELECT sku, SUM(quantity) AS qty FROM purchase_orders WHERE status='open' AND received_date IS NULL AND expected_date BETWEEN DATE '2026-11-01' AND DATE '2026-11-14' GROUP BY sku) SELECT COUNT(*) FROM products p LEFT JOIN inv i USING (sku) LEFT JOIN inbound b USING (sku) WHERE p.storage_condition='냉장' AND COALESCE(i.qty,0)<p.safety_stock AND COALESCE(i.qty,0)+COALESCE(b.qty,0)<p.safety_stock;",
+   "why_hard": "로트와 발주를 집계 전에 직접 조인하면 수량이 부풀고, 기준일 당일 예정분과 이미 지연된 발주를 구분해야 한다."
+  },
+  {
+   "question": "2026-11-01 기준으로 WH-INC에 가용 로트와 격리 로트가 모두 있는 SKU 중, WH-INC의 가용 재고만으로는 안전재고에 못 미치지만 WH-BUS 가용 재고를 합하면 안전재고 이상이 되는 SKU를 알려 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH w AS (SELECT sku, SUM(quantity) FILTER (WHERE warehouse='WH-INC' AND lot_status='available' AND expiry_date>=DATE '2026-11-01') AS inc, SUM(quantity) FILTER (WHERE warehouse='WH-BUS' AND lot_status='available' AND expiry_date>=DATE '2026-11-01') AS bus, COUNT(*) FILTER (WHERE warehouse='WH-INC' AND lot_status='quarantine') AS held FROM inventory_lots WHERE warehouse IN ('WH-INC','WH-BUS') GROUP BY sku) SELECT p.sku FROM products p JOIN w USING (sku) WHERE w.inc IS NOT NULL AND w.held>0 AND w.inc<p.safety_stock AND w.inc+COALESCE(w.bus,0)>=p.safety_stock ORDER BY p.sku;",
+   "why_hard": "격리 로트는 존재 여부에만 써야 하며, WH-DAE를 섞거나 안전재고와 같아지는 경우를 빼면 틀린다."
+  },
+  {
+   "question": "2026년 10월 한국 시장이 아닌 판매 주문 라인 중, 출하 실소요일이 예정 소요일을 초과한 냉장 SKU 라인만 대상으로 수량 가중 평균 초과 일수를 소수 둘째 자리까지 구해 주세요. 대상 수량 합계가 0이면 0으로 답해 주세요.",
+   "gold_kind": "number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SELECT COALESCE(ROUND(SUM(o.quantity::numeric*(o.days_shipping_real-o.days_shipping_scheduled))/NULLIF(SUM(o.quantity),0),2),0) FROM sales_orders o JOIN products p USING (sku) WHERE o.order_date>=DATE '2026-10-01' AND o.order_date<DATE '2026-11-01' AND LOWER(o.market) NOT IN ('kr','korea','south korea','republic of korea','한국','대한민국') AND p.storage_condition='냉장' AND o.days_shipping_real>o.days_shipping_scheduled;",
+   "why_hard": "라인별 초과 일수의 단순 평균이 아니라 수량으로 가중해야 하며, 지연 플래그 대신 실제 일수 차이를 써야 한다."
+  },
+  {
+   "question": "2026년 8~10월에 입고된 발주가 5건 이상인 공급사 각각에 대해, 발주일부터 실제 입고일까지 걸린 일수가 그 공급사의 등록 평균 리드타임보다 긴 발주의 비율을 구한 뒤, 공급사별 비율을 동일 가중치로 평균하면 몇 퍼센트인가요? 중간 반올림 없이 최종값을 소수 둘째 자리까지 쓰고, 해당 공급사가 없으면 0으로 답해 주세요.",
+   "gold_kind": "number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH r AS (SELECT s.supplier_id, COUNT(*) FILTER (WHERE po.received_date-po.order_date>s.lead_time_days_mean)::numeric/COUNT(*) AS rate FROM purchase_orders po JOIN suppliers s ON s.supplier_id=po.supplier_id WHERE po.status='received' AND po.received_date>=DATE '2026-08-01' AND po.received_date<DATE '2026-11-01' GROUP BY s.supplier_id HAVING COUNT(*)>=5) SELECT COALESCE(ROUND(100*AVG(rate),2),0) FROM r;",
+   "why_hard": "발주일이 아니라 실제 입고일로 기간을 자르고, 전체 발주를 한꺼번에 나누지 말고 공급사별 비율을 먼저 구해야 한다."
+  },
+  {
+   "question": "2026-11-01 현재 가용 재고가 안전재고 이상이고 안전재고가 양수인 SKU별로, 가용 로트를 유통기한·입고일·로트번호 오름차순으로 꺼내 정확히 안전재고 수량만큼을 채운다고 가정해 주세요. 그 수량을 채우는 데 마지막으로 사용한 로트의 유통기한이 2026-11-30 이내인 SKU를 알려 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH run AS (SELECT sku, quantity, expiry_date, SUM(quantity) OVER (PARTITION BY sku ORDER BY expiry_date, received_date, lot_no ROWS UNBOUNDED PRECEDING) AS cum FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01') SELECT DISTINCT p.sku FROM products p JOIN run r USING (sku) WHERE p.safety_stock>0 AND r.cum-r.quantity<p.safety_stock AND r.cum>=p.safety_stock AND r.expiry_date<=DATE '2026-11-30' ORDER BY p.sku;",
+   "why_hard": "첫 만료 로트나 수량이 가장 큰 로트가 아니라 정해진 순서에서 누적 수량이 안전재고에 처음 도달하는 로트를 찾아야 한다."
+  },
+  {
+   "question": "2026년 10월 판매 주문 중 하나의 주문 ID에 냉장 SKU와 상온 SKU가 모두 있고, 2026-11-01 기준 안전재고가 부족한 냉장 SKU 라인 한 개 이상에 지연 배송 표시가 있는 주문은 몇 건인가요? 같은 주문 ID는 한 번만 세어 주세요.",
+   "gold_kind": "number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH inv AS (SELECT sku, SUM(quantity) AS qty FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku), orders AS (SELECT o.order_id FROM sales_orders o JOIN products p USING (sku) LEFT JOIN inv i USING (sku) WHERE o.order_date>=DATE '2026-10-01' AND o.order_date<DATE '2026-11-01' GROUP BY o.order_id HAVING BOOL_OR(p.storage_condition='상온') AND BOOL_OR(p.storage_condition='냉장' AND o.late_delivery AND COALESCE(i.qty,0)<p.safety_stock)) SELECT COUNT(*) FROM orders;",
+   "why_hard": "상온 여부는 주문 전체에서 확인하되, 냉장·안전재고 부족·배송 지연은 반드시 같은 라인에서 충족해야 한다."
+  },
+  {
+   "question": "2026년 8~10월에 주문된 발주 중 2026-11-01 이전에 실제 입고됐고, 실제 리드타임이 해당 발주 공급사의 등록 평균에 표준편차의 두 배를 더한 값보다 긴 건이 2건 이상인 SKU를 알려 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SELECT po.sku FROM purchase_orders po JOIN suppliers s ON s.supplier_id=po.supplier_id WHERE po.order_date>=DATE '2026-08-01' AND po.order_date<DATE '2026-11-01' AND po.status='received' AND po.received_date<DATE '2026-11-01' AND po.received_date-po.order_date>s.lead_time_days_mean+2*s.lead_time_days_sd GROUP BY po.sku HAVING COUNT(*)>=2 ORDER BY po.sku;",
+   "why_hard": "발주일로 코호트를 구성하고 실제 입고일로 완료 여부를 확인해야 하며, 품목의 기본 공급사가 아닌 발주에 기록된 공급사의 기준을 써야 한다."
+  },
+  {
+   "question": "2026-11-01에 예상 입고일이 이미 지난 미입고 발주가 있는 SKU 중, 현재 가용 재고에서 2026-11-30까지 만료되는 가용 로트를 모두 빼면 새로 안전재고 부족이 되는 SKU와 이들의 부족 수량 합계를 알려 주세요. (최종 답: SKU 목록, 부족 수량 합계; 해당 SKU가 없으면 없음, 0)",
+   "gold_kind": "sku_number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH inv AS (SELECT sku, SUM(quantity) AS current_qty, COALESCE(SUM(quantity) FILTER (WHERE expiry_date>DATE '2026-11-30'),0) AS remaining_qty FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku), hit AS (SELECT p.sku, p.safety_stock-i.remaining_qty AS gap FROM products p JOIN inv i USING (sku) WHERE i.current_qty>=p.safety_stock AND i.remaining_qty<p.safety_stock AND EXISTS (SELECT 1 FROM purchase_orders po WHERE po.sku=p.sku AND po.status='open' AND po.received_date IS NULL AND po.expected_date<DATE '2026-11-01')) SELECT COALESCE(STRING_AGG(sku,', ' ORDER BY sku),'없음') AS skus, COALESCE(SUM(gap),0) AS total_gap FROM hit;",
+   "why_hard": "이미 부족한 SKU를 제외하고 만료 전후 재고를 비교해야 하며, 미입고 발주가 여러 건이어도 SKU별 부족량은 한 번만 더해야 한다."
+  },
+  {
+   "question": "2026년 9월과 10월 두 달 모두에서 월별 판매 주문 수량 합계가 1위인 SKU를 알려 주세요. 모든 시장과 주문 상태를 포함하고, 각 달에 공동 1위가 있으면 모두 1위로 인정해 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH monthly AS (SELECT o.sku, DATE_TRUNC('month',o.order_date::timestamp) AS month_start, SUM(o.quantity) AS qty FROM sales_orders o JOIN products p USING (sku) WHERE o.order_date>=DATE '2026-09-01' AND o.order_date<DATE '2026-11-01' GROUP BY o.sku, DATE_TRUNC('month',o.order_date::timestamp)), ranked AS (SELECT sku, DENSE_RANK() OVER (PARTITION BY month_start ORDER BY qty DESC) AS pos FROM monthly) SELECT sku FROM ranked WHERE pos=1 GROUP BY sku HAVING COUNT(*)=2 ORDER BY sku;",
+   "why_hard": "두 달 합계의 1위가 아니라 월별 공동 1위 집합의 교집합을 구해야 한다."
+  },
+  {
+   "question": "2026년 8월, 9월, 10월 세 달 각각의 판매 주문 수량 합계가 모두 2026-11-01 현재 가용 재고보다 큰 상온 SKU는 몇 개인가요? 모든 주문 상태와 시장을 포함하고, 주문 라인이 없는 달의 합계는 0으로 보세요.",
+   "gold_kind": "number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH inv AS (SELECT sku, SUM(quantity) AS qty FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku), m AS (SELECT sku, SUM(quantity) FILTER (WHERE order_date<DATE '2026-09-01') AS aug, SUM(quantity) FILTER (WHERE order_date>=DATE '2026-09-01' AND order_date<DATE '2026-10-01') AS sep, SUM(quantity) FILTER (WHERE order_date>=DATE '2026-10-01') AS oct FROM sales_orders WHERE order_date>=DATE '2026-08-01' AND order_date<DATE '2026-11-01' GROUP BY sku) SELECT COUNT(*) FROM products p LEFT JOIN inv i USING (sku) LEFT JOIN m USING (sku) WHERE p.storage_condition='상온' AND LEAST(COALESCE(m.aug,0),COALESCE(m.sep,0),COALESCE(m.oct,0))>COALESCE(i.qty,0);",
+   "why_hard": "월평균이나 3개월 합계로 비교하면 안 되며, 판매가 없는 달과 가용 재고가 없는 SKU를 각각 0으로 처리해야 한다."
+  },
+  {
+   "question": "2026년 10월에 판매 주문이 들어온 SKU 중, 2026-11-01 현재 미입고 발주가 2건 이상이고 그중 최장 지연일수가 가장 짧은 SKU의 최장 지연일수는 며칠인가요? 각 발주의 지연일수는 기준일에서 예상 입고일을 뺀 값과 0 중 큰 값으로 하고, 해당 SKU가 없으면 0으로 답해 주세요.",
+   "gold_kind": "number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH worst AS (SELECT po.sku, MAX(GREATEST(DATE '2026-11-01'-po.expected_date,0)) AS days FROM purchase_orders po WHERE po.status='open' AND po.received_date IS NULL AND EXISTS (SELECT 1 FROM sales_orders o WHERE o.sku=po.sku AND o.order_date>=DATE '2026-10-01' AND o.order_date<DATE '2026-11-01') GROUP BY po.sku HAVING COUNT(*)>=2) SELECT COALESCE(MIN(days),0) FROM worst;",
+   "why_hard": "SKU별 최대값을 먼저 구한 뒤 최소값을 골라야 하고, 판매 주문 라인 수 때문에 미입고 발주 건수가 늘어나지 않도록 해야 한다."
+  },
+  {
+   "question": "2026-11-01에 안전재고가 부족한 SKU 중, 예상 입고일이 11월 1~30일인 미입고 발주만 날짜순으로 더했을 때 누적 재고가 처음 안전재고 이상이 되는 날이 11월 16~30일인 SKU를 알려 주세요. 같은 날의 발주는 함께 더하고, 계산 기간에는 출고나 만료로 인한 차감이 없다고 가정해 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH inv AS (SELECT sku, SUM(quantity) AS qty FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku), daily AS (SELECT sku, expected_date, SUM(quantity) AS qty FROM purchase_orders WHERE status='open' AND received_date IS NULL AND expected_date BETWEEN DATE '2026-11-01' AND DATE '2026-11-30' GROUP BY sku, expected_date), run AS (SELECT sku, expected_date, SUM(qty) OVER (PARTITION BY sku ORDER BY expected_date ROWS UNBOUNDED PRECEDING) AS cum FROM daily) SELECT p.sku FROM products p LEFT JOIN inv i USING (sku) JOIN run r USING (sku) WHERE COALESCE(i.qty,0)<p.safety_stock AND COALESCE(i.qty,0)+r.cum>=p.safety_stock GROUP BY p.sku HAVING MIN(r.expected_date) BETWEEN DATE '2026-11-16' AND DATE '2026-11-30' ORDER BY p.sku;",
+   "why_hard": "11월 전반의 발주도 누적에 넣은 뒤 최초 충족일을 찾아야 하므로, 16일 이후 발주부터 필터링하면 틀린다."
+  },
+  {
+   "question": "2026년 10월 전체 판매 주문 수량이 양수인 SKU 중, 10월 판매 수량 상위 10위 이내이면서 2026-11-01 현재 가용 재고가 각자의 10월 판매 수량의 25% 미만인 SKU를 알려 주세요. 순위는 동률에 같은 순위를 주고 그다음 순위는 동률 인원수만큼 건너뛰는 방식으로 매겨 주세요.",
+   "gold_kind": "set",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH sales AS (SELECT sku, SUM(quantity) AS qty FROM sales_orders WHERE order_date>=DATE '2026-10-01' AND order_date<DATE '2026-11-01' GROUP BY sku HAVING SUM(quantity)>0), ranked AS (SELECT sku, qty, RANK() OVER (ORDER BY qty DESC) AS pos FROM sales), inv AS (SELECT sku, SUM(quantity) AS qty FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku) SELECT r.sku FROM ranked r LEFT JOIN inv i USING (sku) WHERE r.pos<=10 AND 4*COALESCE(i.qty,0)::numeric<r.qty ORDER BY r.sku;",
+   "why_hard": "재고 비율로 먼저 걸러 순위를 매기면 모집단이 바뀌고, 단순 LIMIT이나 DENSE_RANK를 쓰면 동률 처리가 달라진다."
+  },
+  {
+   "question": "2026년 8~10월에 입고된 발주 중, 동일한 발주 공급사와 SKU 조합에서 한 건 전 입고 발주는 예정일 이내에 도착했지만 이번 발주는 예정일보다 늦게 도착한 경우가 총 몇 건인가요? 직전 건도 같은 기간 안에서 찾고, 실제 입고일이 같으면 발주 ID 오름차순으로 순서를 정해 주세요.",
+   "gold_kind": "number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH seq AS (SELECT received_date>expected_date AS late, LAG(received_date>expected_date) OVER (PARTITION BY supplier_id, sku ORDER BY received_date, po_id) AS prev_late FROM purchase_orders WHERE status='received' AND received_date>=DATE '2026-08-01' AND received_date<DATE '2026-11-01') SELECT COUNT(*) FROM seq WHERE late IS TRUE AND prev_late IS FALSE;",
+   "why_hard": "지연 건만 먼저 추리면 직전 정상 입고를 잃어버리고, 공급사와 SKU 중 하나라도 구분에서 빠지면 다른 발주를 비교하게 된다."
+  },
+  {
+   "question": "2026-11-01 현재 안전재고가 부족하고 2026년 10월 전체 판매 주문 수량이 양수인 SKU마다, 10월의 일평균 판매 수량으로 재고를 소진하고 입고가 없다고 가정해 가용 재고가 버티는 완전한 일수(소수점 버림)를 구해 주세요. 이 일수가 해당 SKU 기본 공급사의 등록 평균 리드타임보다 짧은 SKU 목록과, 그 SKU들의 완전한 일수 합계를 알려 주세요. (최종 답: SKU 목록, 일수 합계; 해당 SKU가 없으면 없음, 0)",
+   "gold_kind": "sku_number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "WITH inv AS (SELECT sku, SUM(quantity) AS qty FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku), sales AS (SELECT sku, SUM(quantity) AS qty FROM sales_orders WHERE order_date>=DATE '2026-10-01' AND order_date<DATE '2026-11-01' GROUP BY sku HAVING SUM(quantity)>0), coverage AS (SELECT p.sku, s.lead_time_days_mean, FLOOR(31*COALESCE(i.qty,0)::numeric/v.qty) AS full_days FROM products p JOIN suppliers s USING (supplier_id) JOIN sales v USING (sku) LEFT JOIN inv i USING (sku) WHERE COALESCE(i.qty,0)<p.safety_stock) SELECT COALESCE(STRING_AGG(sku,', ' ORDER BY sku),'없음') AS skus, COALESCE(SUM(full_days),0) AS total_days FROM coverage WHERE full_days<lead_time_days_mean;",
+   "why_hard": "주문이 있었던 날 수가 아닌 10월 전체 31일을 분모로 삼고, 일평균을 중간 반올림하지 않은 채 SKU별 일수를 버림한 후 합산해야 한다."
+  }
+ ]
+}

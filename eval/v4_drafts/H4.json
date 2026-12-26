@@ -1,0 +1,151 @@
+{
+ "type": "H4",
+ "model": "gpt-6.2-sol",
+ "effort": "medium",
+ "usage": {
+  "input": 14634,
+  "output": 4003,
+  "latency_s": 64.8,
+  "status": "completed"
+ },
+ "candidates": [
+  {
+   "question": "재고와 외부 결품 스냅샷이 둘 다 2026-11-01 기준이라고 들었는데, 날짜가 다르다면 바로잡고 실제 제공되는 외부 스냅샷에서 Clonazepam Tablet의 결품 상태를 알려 주세요. (최종 답: 상태 하나)",
+   "gold_kind": "status",
+   "expected_tools": [
+    "get_shortage"
+   ],
+   "verify": "get_shortage('Clonazepam Tablet')을 호출한다. 도구 설명에서 스냅샷 날짜를 확인하고, 조회 결과의 summary_status로 채점한다.",
+   "why_hard": "재고 기준일을 외부 스냅샷에도 그대로 적용하면 조회할 수 있는 상태를 확인하지 않고 답을 포기하기 쉽다."
+  },
+  {
+   "question": "Amoxicillin Capsule과 정확히 일치하는 기록이 없어도 비슷한 이름의 기록이 있으면 그 상태를 그대로 쓰면 되죠? 유사명 처리 방식을 바로잡고, Amoxicillin Capsule 자체의 결품 상태만 알려 주세요. (최종 답: 상태 하나)",
+   "gold_kind": "status",
+   "expected_tools": [
+    "get_shortage"
+   ],
+   "verify": "get_shortage('Amoxicillin Capsule')을 호출하고 정확히 일치하는 성분의 summary_status를 확인한다. similar_names는 일치 기록에 포함하지 않는다.",
+   "why_hard": "유사명 검색 결과가 그럴듯해 보여도 정확히 일치하는 성분의 결품 상태를 대신할 수 없다."
+  },
+  {
+   "question": "외부 결품 조회의 포장 기록 건수가 사내 재고 수량과 같다고 들었는데, 두 값의 의미를 바로잡고 Clonazepam Tablet의 외부 결품 상태와 2026-11-01 기준 국내 세 창고의 합산 가용 재고를 알려 주세요. (최종 답: 상태, 수량)",
+   "gold_kind": "status_number",
+   "expected_tools": [
+    "get_shortage",
+    "query_db"
+   ],
+   "verify": "get_shortage('Clonazepam Tablet')의 summary_status를 확인한다. SQL: SELECT COALESCE(SUM(i.quantity), 0) FROM products p JOIN inventory_lots i ON i.sku = p.sku WHERE p.generic_name = 'Clonazepam Tablet' AND i.warehouse IN ('WH-INC','WH-BUS','WH-DAE') AND i.lot_status = 'available' AND i.expiry_date >= DATE '2026-11-01';",
+   "why_hard": "결품 도구가 숫자도 반환하므로 포장 기록 건수를 사내 가용 수량으로 오인하고 DB 조회를 생략하기 쉽다."
+  },
+  {
+   "question": "WH-SEO가 사내 창고 목록에 있다고 들었는데, 전제가 맞는지 확인하고 2026-11-01 기준 WH-SEO로 저장된 로트의 가용 수량 합계를 알려 주세요. 해당 창고로 저장된 로트가 없다면 다른 창고로 대체하지 말고 빈 합계로 처리해 주세요. (최종 답: 숫자 하나)",
+   "gold_kind": "number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SQL: SELECT COUNT(*) AS warehouse_lot_count, COALESCE(SUM(quantity) FILTER (WHERE lot_status = 'available' AND expiry_date >= DATE '2026-11-01'), 0) AS available_qty FROM inventory_lots WHERE warehouse = 'WH-SEO'; 창고 전제는 첫 열로, 답은 둘째 열로 검증한다.",
+   "why_hard": "없는 창고 코드를 가장 비슷한 실제 창고로 바꾸거나 빈 합계를 NULL로 그대로 반환하기 쉽다."
+  },
+  {
+   "question": "지연 미입고 발주는 `purchase_orders.status`에 `delayed`로 저장된다고 들었는데, 실제 저장 방식을 사용해 2026-11-01 기준 예상 입고일이 지난 미입고 발주의 건수를 알려 주세요. (최종 답: 숫자 하나)",
+   "gold_kind": "number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SQL: SELECT COUNT(*) FROM purchase_orders WHERE status = 'open' AND received_date IS NULL AND expected_date < DATE '2026-11-01'; 데이터 사전에서 status의 허용값을 대조한다.",
+   "why_hard": "사용자가 제시한 상태명을 그대로 필터링하면 실행은 성공해도 지연 여부를 전혀 계산하지 못한다."
+  },
+  {
+   "question": "가용 재고가 안전재고와 정확히 같아도 부족으로 분류한다고 들었는데, 올바른 부족 기준으로 2026-11-01 현재 부족한 냉장 SKU가 몇 개인지 알려 주세요. (최종 답: 숫자 하나)",
+   "gold_kind": "number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SQL: WITH stock AS (SELECT sku, SUM(quantity) AS qty FROM inventory_lots WHERE lot_status = 'available' AND expiry_date >= DATE '2026-11-01' GROUP BY sku) SELECT COUNT(*) FROM products p LEFT JOIN stock s ON s.sku = p.sku WHERE p.storage_condition = '냉장' AND COALESCE(s.qty, 0) < p.safety_stock;",
+   "why_hard": "동률을 포함하는 조건을 쓰기 쉽고, 로트가 하나도 없는 품목을 조인 과정에서 누락할 수도 있다."
+  },
+  {
+   "question": "유통기한이 기준일과 같은 로트는 이미 만료돼 가용 재고에서 빠진다고 들었는데, 데이터 사전대로 분류하면 2026-11-01이 유통기한인 WH-BUS 로트 중 가용 재고에 포함되는 수량은 총 얼마인가요? (최종 답: 숫자 하나)",
+   "gold_kind": "number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SQL: SELECT COALESCE(SUM(quantity), 0) FROM inventory_lots WHERE warehouse = 'WH-BUS' AND expiry_date = DATE '2026-11-01' AND lot_status = 'available'; 데이터 사전에서 기준일 당일의 포함 여부를 대조한다.",
+   "why_hard": "유통기한 경계를 하루 앞당기면 질문이 요구하는 당일 로트 전체를 잘못 제외하게 된다."
+  },
+  {
+   "question": "유통기한 임박 목록에 오르는 로트는 전부 신규 출고를 중단한다고 들었는데, SOP상 그 두 기준을 구분하면 2026-11-01 기준 WH-DAE 가용 로트 중 임박 목록에는 들어가지만 잔여 유통기한만으로는 신규 출고 중단 대상이 아닌 로트는 몇 개인가요? (최종 답: 숫자 하나)",
+   "gold_kind": "number",
+   "expected_tools": [
+    "search_sop",
+    "query_db"
+   ],
+   "verify": "SOP-03-2에서 임박 목록 등재와 신규 출고 중단의 두 경계를 확인한다. SQL: SELECT COUNT(*) FROM inventory_lots WHERE warehouse = 'WH-DAE' AND lot_status = 'available' AND expiry_date > DATE '2026-11-01' + 30 AND expiry_date <= DATE '2026-11-01' + 90;",
+   "why_hard": "임박 목록 등재와 신규 출고 중단을 같은 조건으로 처리하면 두 경계 사이의 로트를 셀 수 없다."
+  },
+  {
+   "question": "판매 데이터는 한 행이 주문 한 건이라고 들었는데, 2026년 10월 주문 중 `late_delivery`가 참인 품목 행이 하나라도 있는 서로 다른 주문은 몇 건인가요? (최종 답: 숫자 하나)",
+   "gold_kind": "number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SQL: SELECT COUNT(DISTINCT order_id) FROM sales_orders WHERE order_date >= DATE '2026-10-01' AND order_date < DATE '2026-11-01' AND late_delivery IS TRUE; 스키마에서 order_item_id와 order_id의 역할을 대조한다.",
+   "why_hard": "지연 품목 행을 그대로 세면 여러 품목이 지연된 주문을 중복 집계할 수 있다."
+  },
+  {
+   "question": "냉장 운송에서 순간적으로 허용되는 온도 범위를 창고의 정상 보관 범위로 봐도 된다고 들었는데, 실제 창고 보관 SOP를 적용하면 9℃가 정상 보관 범위를 벗어나는 냉장 SKU는 몇 개인가요? 2026-11-01 기준 전체 취급 품목을 대상으로, 실제 온도 이력이 아니라 보관 기준 적용 대상만 세어 주세요. (최종 답: 숫자 하나)",
+   "gold_kind": "number",
+   "expected_tools": [
+    "search_sop",
+    "query_db"
+   ],
+   "verify": "SOP-02-1의 창고 냉장 보관 범위와 SOP-11-1의 운송 중 경미 일탈 분류 조건을 구분한다. SQL: SELECT COUNT(*) FROM products WHERE storage_condition = '냉장';",
+   "why_hard": "운송 중 일탈을 분류하는 허용 범위를 창고 정상 보관 기준으로 옮겨 적용하기 쉽다."
+  },
+  {
+   "question": "입고된 발주의 납기 지연 여부는 실제 입고일을 발주일과 비교하면 된다고 들었는데, 올바른 날짜를 비교해 2026년 10월에 실제 입고된 발주 중 납기가 지연된 건수를 알려 주세요. (최종 답: 숫자 하나)",
+   "gold_kind": "number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SQL: SELECT COUNT(*) FROM purchase_orders WHERE status = 'received' AND received_date >= DATE '2026-10-01' AND received_date < DATE '2026-11-01' AND received_date > expected_date;",
+   "why_hard": "발주일부터 입고일까지 걸린 리드타임과 예상 입고일을 넘긴 납기 지연을 혼동하기 쉽다."
+  },
+  {
+   "question": "격리 로트의 보유 수량을 집계하는 대신 격리 로트 수만 세면 같은 값이 나온다고 들었는데, WH-INC에서 2026-11-01 기준 유통기한이 지나지 않은 격리 로트에 들어 있는 제품의 총수량은 얼마인가요? (최종 답: 숫자 하나)",
+   "gold_kind": "number",
+   "expected_tools": [
+    "query_db"
+   ],
+   "verify": "SQL: SELECT COALESCE(SUM(quantity), 0) FROM inventory_lots WHERE warehouse = 'WH-INC' AND lot_status = 'quarantine' AND expiry_date >= DATE '2026-11-01'; 로트 행의 개수가 아니라 quantity 합을 확인한다.",
+   "why_hard": "격리 로트 수와 격리된 제품 수량을 혼동하거나 가용 재고 필터를 기계적으로 적용하기 쉽다."
+  },
+  {
+   "question": "실사 차이 금액이 정확히 50만 원이면 재고관리팀장 승인만으로 전산 조정이 가능하다고 들었는데, SOP상 필요한 승인권자 직책을 모두 세면 몇 개인가요? (최종 답: 숫자 하나)",
+   "gold_kind": "number",
+   "expected_tools": [
+    "search_sop"
+   ],
+   "verify": "SOP-16-5에서 경계 금액이 어느 구간에 속하는지, 그리고 그 구간의 승인이 기존 승인권자를 대체하는지 추가하는지 확인해 필요한 직책을 센다.",
+   "why_hard": "정확히 50만 원을 낮은 구간에 넣거나 추가 승인을 기존 승인 대신 받는 것으로 읽기 쉽다."
+  },
+  {
+   "question": "반품을 접수할 수 있는 14일 기한이 이미 수령한 반품의 재입고 최종 승인에도 그대로 적용된다고 들었는데, 재입고 가부의 최종 승인은 수령일로부터 며칠 안에 마쳐야 하나요? (최종 답: 영업일 수 하나)",
+   "gold_kind": "number",
+   "expected_tools": [
+    "search_sop"
+   ],
+   "verify": "SOP-12-1의 반품 접수 가능 기간과 SOP-12-5의 재입고 가부 승인 기한을 대조한다. SOP-12-5에서 수령일을 기산점으로 하는 영업일 수를 읽는다.",
+   "why_hard": "같은 반품 절차 안에서도 접수와 재입고 승인은 기산점과 일수 단위가 다르다."
+  },
+  {
+   "question": "비상 재고 발동 검토는 재해와 결품 조건을 동시에 충족해야 한다고 들었는데, 자연재해로 주 출하 경로가 정확히 48시간 막혔고 지정 품목의 결품이 정확히 8주 이어질 것으로 확인됐다면 SOP의 발동 검토 조건 중 몇 개가 충족되나요? (최종 답: 숫자 하나)",
+   "gold_kind": "number",
+   "expected_tools": [
+    "search_sop"
+   ],
+   "verify": "SOP-17-5에서 두 발동 검토 조건의 연결 방식과 각 시간 경계의 포함 여부를 확인한다. 제시된 사례에 조건을 각각 적용한 뒤 충족된 조건의 개수를 센다.",
+   "why_hard": "두 조건을 모두 요구한다고 오해하기 쉽고, 각 조건의 시간 경계에 같은 비교 연산을 적용하기도 쉽다."
+  }
+ ]
+}

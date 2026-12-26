@@ -1,0 +1,1474 @@
+{
+ "model": "data/retrieval/v1/model",
+ "decision": {
+  "gained": 9,
+  "lost": 1,
+  "p_value": 0.021484375,
+  "low_r1": true,
+  "high_r1": true,
+  "all_r3": true,
+  "verdict": "학습으로 검색이 개선됐다"
+ },
+ "queries": [
+  {
+   "id": "C001",
+   "gold": "SOP-01-1",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 2,
+   "R3-base": 1,
+   "R2-ft": 2,
+   "R3-ft": 1
+  },
+  {
+   "id": "C002",
+   "gold": "SOP-01-2",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C003",
+   "gold": "SOP-02-1",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C004",
+   "gold": "SOP-02-2",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C005",
+   "gold": "SOP-03-1",
+   "source": "v1",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C006",
+   "gold": "SOP-03-2",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C007",
+   "gold": "SOP-03-3",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C008",
+   "gold": "SOP-04-1",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C009",
+   "gold": "SOP-04-3",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C010",
+   "gold": "SOP-05-1",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C011",
+   "gold": "SOP-05-3",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C012",
+   "gold": "SOP-06-1",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C013",
+   "gold": "SOP-06-3",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C014",
+   "gold": "SOP-07-2",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C015",
+   "gold": "SOP-07-3",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C016",
+   "gold": "SOP-08-2",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C017",
+   "gold": "SOP-09-1",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C018",
+   "gold": "SOP-09-3",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C019",
+   "gold": "SOP-10-1",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "C020",
+   "gold": "SOP-10-2",
+   "source": "v1",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-12-1",
+   "gold": "SOP-12-1",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-12-2",
+   "gold": "SOP-12-2",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-12-3",
+   "gold": "SOP-12-3",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 2,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-12-4",
+   "gold": "SOP-12-4",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-12-5",
+   "gold": "SOP-12-5",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-12-6",
+   "gold": "SOP-12-6",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-12-7",
+   "gold": "SOP-12-7",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-12-8",
+   "gold": "SOP-12-8",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-13-1",
+   "gold": "SOP-13-1",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-13-2",
+   "gold": "SOP-13-2",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 2,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-13-3",
+   "gold": "SOP-13-3",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 11,
+   "R2-ft": 1,
+   "R3-ft": 8
+  },
+  {
+   "id": "SOP-13-4",
+   "gold": "SOP-13-4",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-13-5",
+   "gold": "SOP-13-5",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 8,
+   "R3-base": 2,
+   "R2-ft": 2,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-13-6",
+   "gold": "SOP-13-6",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 15,
+   "R3-base": 6,
+   "R2-ft": 1,
+   "R3-ft": 3
+  },
+  {
+   "id": "SOP-13-7",
+   "gold": "SOP-13-7",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-13-8",
+   "gold": "SOP-13-8",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-13-9",
+   "gold": "SOP-13-9",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-11-1",
+   "gold": "SOP-11-1",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-11-2",
+   "gold": "SOP-11-2",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-11-3",
+   "gold": "SOP-11-3",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 11,
+   "R3-base": 4,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-11-4",
+   "gold": "SOP-11-4",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-11-5",
+   "gold": "SOP-11-5",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-11-6",
+   "gold": "SOP-11-6",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-11-7",
+   "gold": "SOP-11-7",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-11-8",
+   "gold": "SOP-11-8",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 2,
+   "R3-base": 1,
+   "R2-ft": 2,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-14-1",
+   "gold": "SOP-14-1",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-14-2",
+   "gold": "SOP-14-2",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-14-3",
+   "gold": "SOP-14-3",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 2,
+   "R3-base": 10,
+   "R2-ft": 2,
+   "R3-ft": 8
+  },
+  {
+   "id": "SOP-14-4",
+   "gold": "SOP-14-4",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-14-5",
+   "gold": "SOP-14-5",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-14-6",
+   "gold": "SOP-14-6",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-14-7",
+   "gold": "SOP-14-7",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-14-8",
+   "gold": "SOP-14-8",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-15-1",
+   "gold": "SOP-15-1",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-15-2",
+   "gold": "SOP-15-2",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-15-3",
+   "gold": "SOP-15-3",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-15-4",
+   "gold": "SOP-15-4",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-15-5",
+   "gold": "SOP-15-5",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 2,
+   "R2-ft": 1,
+   "R3-ft": 2
+  },
+  {
+   "id": "SOP-15-6",
+   "gold": "SOP-15-6",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-15-7",
+   "gold": "SOP-15-7",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-15-8",
+   "gold": "SOP-15-8",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 2,
+   "R2-ft": 1,
+   "R3-ft": 2
+  },
+  {
+   "id": "SOP-15-9",
+   "gold": "SOP-15-9",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-16-1",
+   "gold": "SOP-16-1",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-16-2",
+   "gold": "SOP-16-2",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-16-3",
+   "gold": "SOP-16-3",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-16-4",
+   "gold": "SOP-16-4",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-16-5",
+   "gold": "SOP-16-5",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-16-6",
+   "gold": "SOP-16-6",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 3,
+   "R2-ft": 1,
+   "R3-ft": 4
+  },
+  {
+   "id": "SOP-16-7",
+   "gold": "SOP-16-7",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-16-8",
+   "gold": "SOP-16-8",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-17-1",
+   "gold": "SOP-17-1",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-17-2",
+   "gold": "SOP-17-2",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-17-3",
+   "gold": "SOP-17-3",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-17-4",
+   "gold": "SOP-17-4",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-17-5",
+   "gold": "SOP-17-5",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 2,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-17-6",
+   "gold": "SOP-17-6",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-17-7",
+   "gold": "SOP-17-7",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-17-8",
+   "gold": "SOP-17-8",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 3,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-17-9",
+   "gold": "SOP-17-9",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-18-1",
+   "gold": "SOP-18-1",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-18-2",
+   "gold": "SOP-18-2",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-18-3",
+   "gold": "SOP-18-3",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 2,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-18-4",
+   "gold": "SOP-18-4",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-18-5",
+   "gold": "SOP-18-5",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-18-6",
+   "gold": "SOP-18-6",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 2
+  },
+  {
+   "id": "SOP-18-7",
+   "gold": "SOP-18-7",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-18-8",
+   "gold": "SOP-18-8",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-19-1",
+   "gold": "SOP-19-1",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-19-2",
+   "gold": "SOP-19-2",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-19-3",
+   "gold": "SOP-19-3",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 2
+  },
+  {
+   "id": "SOP-19-4",
+   "gold": "SOP-19-4",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-19-5",
+   "gold": "SOP-19-5",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-19-6",
+   "gold": "SOP-19-6",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-19-7",
+   "gold": "SOP-19-7",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-19-8",
+   "gold": "SOP-19-8",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-19-9",
+   "gold": "SOP-19-9",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-20-1",
+   "gold": "SOP-20-1",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 5,
+   "R3-base": 3,
+   "R2-ft": 1,
+   "R3-ft": 3
+  },
+  {
+   "id": "SOP-20-2",
+   "gold": "SOP-20-2",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-20-3",
+   "gold": "SOP-20-3",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 2,
+   "R2-ft": 1,
+   "R3-ft": 2
+  },
+  {
+   "id": "SOP-20-4",
+   "gold": "SOP-20-4",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 2,
+   "R3-base": 2,
+   "R2-ft": 1,
+   "R3-ft": 2
+  },
+  {
+   "id": "SOP-20-5",
+   "gold": "SOP-20-5",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-20-6",
+   "gold": "SOP-20-6",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-20-7",
+   "gold": "SOP-20-7",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-20-8",
+   "gold": "SOP-20-8",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 2,
+   "R2-ft": 1,
+   "R3-ft": 2
+  },
+  {
+   "id": "SOP-21-1",
+   "gold": "SOP-21-1",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-21-2",
+   "gold": "SOP-21-2",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-21-3",
+   "gold": "SOP-21-3",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-21-4",
+   "gold": "SOP-21-4",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-21-5",
+   "gold": "SOP-21-5",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-21-6",
+   "gold": "SOP-21-6",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-21-7",
+   "gold": "SOP-21-7",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-21-8",
+   "gold": "SOP-21-8",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-21-9",
+   "gold": "SOP-21-9",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-22-1",
+   "gold": "SOP-22-1",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-22-2",
+   "gold": "SOP-22-2",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-22-3",
+   "gold": "SOP-22-3",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-22-4",
+   "gold": "SOP-22-4",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-22-5",
+   "gold": "SOP-22-5",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-22-6",
+   "gold": "SOP-22-6",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-22-7",
+   "gold": "SOP-22-7",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-22-8",
+   "gold": "SOP-22-8",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-23-2",
+   "gold": "SOP-23-2",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 2,
+   "R3-base": 3,
+   "R2-ft": 4,
+   "R3-ft": 3
+  },
+  {
+   "id": "SOP-23-3",
+   "gold": "SOP-23-3",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 2,
+   "R2-ft": 1,
+   "R3-ft": 2
+  },
+  {
+   "id": "SOP-23-4",
+   "gold": "SOP-23-4",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 6,
+   "R3-base": 1,
+   "R2-ft": 9,
+   "R3-ft": 3
+  },
+  {
+   "id": "SOP-23-5",
+   "gold": "SOP-23-5",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-23-6",
+   "gold": "SOP-23-6",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-23-7",
+   "gold": "SOP-23-7",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-23-8",
+   "gold": "SOP-23-8",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-23-9",
+   "gold": "SOP-23-9",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-24-1",
+   "gold": "SOP-24-1",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 2,
+   "R3-base": 2,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-24-2",
+   "gold": "SOP-24-2",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-24-3",
+   "gold": "SOP-24-3",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-24-4",
+   "gold": "SOP-24-4",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-24-5",
+   "gold": "SOP-24-5",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 2,
+   "R3-base": 3,
+   "R2-ft": 1,
+   "R3-ft": 4
+  },
+  {
+   "id": "SOP-24-6",
+   "gold": "SOP-24-6",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-24-7",
+   "gold": "SOP-24-7",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-24-8",
+   "gold": "SOP-24-8",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-25-1",
+   "gold": "SOP-25-1",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-25-2",
+   "gold": "SOP-25-2",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-25-3",
+   "gold": "SOP-25-3",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-25-4",
+   "gold": "SOP-25-4",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-25-5",
+   "gold": "SOP-25-5",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-25-6",
+   "gold": "SOP-25-6",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 2,
+   "R3-base": 2,
+   "R2-ft": 1,
+   "R3-ft": 2
+  },
+  {
+   "id": "SOP-25-7",
+   "gold": "SOP-25-7",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-25-8",
+   "gold": "SOP-25-8",
+   "source": "v2",
+   "low_overlap": false,
+   "R2-base": 1,
+   "R3-base": 1,
+   "R2-ft": 1,
+   "R3-ft": 1
+  },
+  {
+   "id": "SOP-25-9",
+   "gold": "SOP-25-9",
+   "source": "v2",
+   "low_overlap": true,
+   "R2-base": 1,
+   "R3-base": 2,
+   "R2-ft": 1,
+   "R3-ft": 2
+  }
+ ]
+}

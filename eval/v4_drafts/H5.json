@@ -1,0 +1,166 @@
+{
+ "type": "H5",
+ "model": "gpt-6.2-sol",
+ "effort": "medium",
+ "usage": {
+  "input": 14614,
+  "output": 5476,
+  "latency_s": 77.6,
+  "status": "completed"
+ },
+ "candidates": [
+  {
+   "question": "2026-11-01 기준 WH-INC의 가용 로트 중 주간 유통기한 임박 목록에는 올려야 하지만, 남은 유통기한만으로는 신규 출고를 중단할 필요가 없는 로트를 하나 이상 가진 SKU는 무엇인가요? (최종 답: SKU 목록, 근거 섹션 ID)",
+   "gold_kind": "set_section",
+   "expected_tools": [
+    "search_sop",
+    "query_db"
+   ],
+   "verify": "「유통기한 임박 로트 처리」에서 목록 편입 상한 :watch_days와 신규 출고 중단 상한 :stop_days를 확인한다. SELECT array_agg(DISTINCT sku ORDER BY sku) FROM inventory_lots WHERE warehouse='WH-INC' AND lot_status='available' AND expiry_date>=DATE '2026-11-01' AND expiry_date-DATE '2026-11-01'>:stop_days AND expiry_date-DATE '2026-11-01'<=:watch_days;",
+   "why_hard": "중단 구간은 임박 목록에도 포함되므로 두 기한을 서로 다른 경계로 적용해야 한다."
+  },
+  {
+   "question": "2026-11-01 기준 전 창고 합산 가용 재고로 SOP의 발주 검토 개시 조건을 충족하지만 안전재고 부족으로는 분류되지 않는 SKU는 무엇인가요? (최종 답: SKU 목록, 발주 검토 개시의 근거 섹션 ID)",
+   "gold_kind": "set_section",
+   "expected_tools": [
+    "search_sop",
+    "query_db"
+   ],
+   "verify": "「발주 시점과 수량」의 개시 조건과 「안전재고 기준」의 부족 조건을 비교한 후, 개시 조건을 직접 명시한 섹션만 최종 인용 대상으로 삼는다. WITH a AS (SELECT sku,SUM(quantity) AS qty FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku) SELECT array_agg(p.sku ORDER BY p.sku) FROM products p LEFT JOIN a USING (sku) WHERE COALESCE(a.qty,0)<=p.safety_stock AND NOT (COALESCE(a.qty,0)<p.safety_stock);",
+   "why_hard": "발주 검토와 부족 분류에 같은 비교 연산자를 쓰면 두 조건이 갈리는 경계값을 놓친다."
+  },
+  {
+   "question": "2026-11-01 직전 6개월에 발주해 기준일까지 입고 완료한 건만 비교할 때, 실제 입고일이 예상 입고일보다 늦은 발주 건수로 SOP의 반복 지연 공급사 관리 대상에 해당하는 공급사는 몇 곳인가요? (최종 답: 공급사 수, 근거 섹션 ID)",
+   "gold_kind": "number_section",
+   "expected_tools": [
+    "search_sop",
+    "query_db"
+   ],
+   "verify": "「반복 지연 공급사 관리」에서 관리에 필요한 최소 지연 건수 :min_late를 확인한다. SELECT COUNT(*) FROM (SELECT supplier_id FROM purchase_orders WHERE order_date>=DATE '2026-11-01'-INTERVAL '6 months' AND order_date<DATE '2026-11-01' AND status='received' AND received_date<=DATE '2026-11-01' AND received_date>expected_date GROUP BY supplier_id HAVING COUNT(*)>=:min_late) s;",
+   "why_hard": "기간은 발주일로, 지연 여부는 실제 입고일로 판단하고, 개별 발주가 아니라 기준을 충족한 공급사를 센다."
+  },
+  {
+   "question": "2026-11-01 기준 예상 입고일이 지난 미입고 발주가 하나 이상 있고, 전 창고 합산 가용 재고도 SOP가 정한 긴급 조달 기준을 충족하는 SKU는 무엇인가요? (최종 답: SKU 목록, 긴급 조달의 근거 섹션 ID)",
+   "gold_kind": "set_section",
+   "expected_tools": [
+    "search_sop",
+    "query_db"
+   ],
+   "verify": "「긴급 조달」에서 안전재고 대비 비율 :fraction과 미포함 경계를 읽고, 「미입고 발주 점검」에서 예상 입고일 당일의 처리 기준을 확인한다. WITH a AS (SELECT sku,SUM(quantity) AS qty FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku) SELECT array_agg(p.sku ORDER BY p.sku) FROM products p LEFT JOIN a USING (sku) WHERE COALESCE(a.qty,0)<p.safety_stock*CAST(:fraction AS numeric) AND EXISTS (SELECT 1 FROM purchase_orders o WHERE o.sku=p.sku AND o.status='open' AND o.received_date IS NULL AND o.expected_date<DATE '2026-11-01');",
+   "why_hard": "가용 로트가 없는 SKU도 후보에 남겨야 하며, 미입고 발주가 여러 건이어도 SKU를 중복 집계하면 안 된다."
+  },
+  {
+   "question": "2026-11-01까지 발주된 미입고 발주가 각각 발주 수량보다 12개 적게 도착한다고 가정하면, 다른 이상 없이 수량 차이만으로 SOP상 입고를 보류해야 할 발주 건은 몇 건인가요? (최종 답: 발주 건수, 근거 섹션 ID)",
+   "gold_kind": "number_section",
+   "expected_tools": [
+    "search_sop",
+    "query_db"
+   ],
+   "verify": "「입고 시 외관·수량 검사」에서 수량 차이의 분모, 보류 비율 :tolerance, 초과 여부를 확인한다. SELECT COUNT(*) FROM purchase_orders WHERE status='open' AND received_date IS NULL AND order_date<=DATE '2026-11-01' AND 12>quantity*CAST(:tolerance AS numeric);",
+   "why_hard": "같은 12개 차이라도 발주량별로 판정이 달라지고, 허용치와 정확히 같은 발주는 보류 건이 아니다."
+  },
+  {
+   "question": "2026년 10월 입고 로트의 보관 샘플을 SOP상 최소량으로 다시 산정하면, 냉장 로트의 최소 시험 소요량을 로트당 4개, 상온 로트는 2개로 가정할 때 두 보관 조건을 합쳐 몇 개가 필요한가요? (최종 답: 샘플 수량, 근거 섹션 ID)",
+   "gold_kind": "number_section",
+   "expected_tools": [
+    "search_sop",
+    "query_db"
+   ],
+   "verify": "「보관 샘플 채취량」에서 로트별 최소 시험 소요량에 적용할 배수 :multiplier를 확인한다. SELECT COALESCE(SUM(CASE p.storage_condition WHEN '냉장' THEN 4 WHEN '상온' THEN 2 END),0)*:multiplier FROM inventory_lots l JOIN products p USING (sku) WHERE l.received_date>=DATE '2026-11-01'-INTERVAL '1 month' AND l.received_date<DATE '2026-11-01';",
+   "why_hard": "현 가용 재고나 로트의 보유 수량이 아니라 입고일로 고른 로트마다 보관 조건별 채취량을 적용해야 한다."
+  },
+  {
+   "question": "2026-11-01 기준 바코드가 변경되는 새 포장 사양의 판독 시험을 가정할 때, WH-BUS의 가용 로트만 후보로 보더라도 SOP가 요구하는 최소 시험 로트 수를 확보할 수 있는 SKU는 무엇인가요? (최종 답: SKU 목록, 근거 섹션 ID)",
+   "gold_kind": "set_section",
+   "expected_tools": [
+    "search_sop",
+    "query_db"
+   ],
+   "verify": "「포장 사양 변경 평가」에서 바코드 판독 시험에 필요한 최소 로트 수 :min_lots를 확인한다. SELECT array_agg(sku ORDER BY sku) FROM (SELECT sku FROM inventory_lots WHERE warehouse='WH-BUS' AND lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku HAVING COUNT(DISTINCT lot_no)>=:min_lots) t;",
+   "why_hard": "변경 후 첫 입고 로트에 적용되는 외관 검사 규정과 바코드 판독 시험 규정을 구분하고, 제품 수량이 아닌 로트 수를 세어야 한다."
+  },
+  {
+   "question": "2026-11-01 기준 WH-DAE의 미만료 격리 로트마다 예외 불출 요건과 승인이 모두 충족됐고 요청량이 각각 75개라고 가정하면, SOP의 로트별 수량 상한만 적용했을 때 최대 불출 수량의 합계는 몇 개인가요? (최종 답: 수량, 근거 섹션 ID)",
+   "gold_kind": "number_section",
+   "expected_tools": [
+    "search_sop",
+    "query_db"
+   ],
+   "verify": "「출고 수량과 조건 제한」에서 요청량 상한과 보류 로트 전체 수량 대비 상한 :lot_cap을 읽는다. SELECT COALESCE(SUM(LEAST(75,FLOOR(quantity*CAST(:lot_cap AS numeric)))),0) FROM inventory_lots WHERE warehouse='WH-DAE' AND lot_status='quarantine' AND expiry_date>=DATE '2026-11-01';",
+   "why_hard": "요청량 상한과 비율 상한을 로트마다 비교하고 개수 단위로 내림한 뒤 합산해야 한다."
+  },
+  {
+   "question": "일반 의약품 월말 표본 실사 규칙으로 2026년 10월 대상자를 모의 선정합니다: 모든 SKU를 일반 의약품으로 간주하고 그달 판매 주문 수량 합계를 출고량 대신 쓰되, 미판매 SKU는 0개, 동률은 SKU 오름차순, 표본 크기는 올림으로 처리하면 선정된 냉장 SKU는 무엇인가요? (최종 답: SKU 목록, 근거 섹션 ID)",
+   "gold_kind": "set_section",
+   "expected_tools": [
+    "search_sop",
+    "query_db"
+   ],
+   "verify": "「일반 의약품 정기 실사 주기」에서 월말 표본에 적용하는 상위 비율 :sample_rate를 확인한다. WITH v AS (SELECT sku,SUM(quantity) AS qty FROM sales_orders WHERE order_date>=DATE '2026-11-01'-INTERVAL '1 month' AND order_date<DATE '2026-11-01' GROUP BY sku), r AS (SELECT p.sku,p.storage_condition,ROW_NUMBER() OVER (ORDER BY COALESCE(v.qty,0) DESC,p.sku) AS pos,COUNT(*) OVER () AS n FROM products p LEFT JOIN v USING (sku)) SELECT array_agg(sku ORDER BY sku) FROM r WHERE pos<=CEIL(n*CAST(:sample_rate AS numeric)) AND storage_condition='냉장';",
+   "why_hard": "냉장 품목만 먼저 골라 순위를 내면 전체 SKU를 기준으로 정한 표본과 다른 결과가 나온다."
+  },
+  {
+   "question": "2026-11-01 기준 재고 테이블에 남아 있는 로트 중, 격리 여부와 무관하게 유통기한 경과만으로 폐기 대상인 로트의 수량 합계는 몇 개인가요? (최종 답: 수량, 폐기 대상을 정하는 근거 섹션 ID)",
+   "gold_kind": "number_section",
+   "expected_tools": [
+    "search_sop",
+    "query_db"
+   ],
+   "verify": "「폐기 대상과 승인」에서 유통기한이 지난 로트가 독립적인 폐기 대상인지 확인한다. SELECT COALESCE(SUM(quantity),0) FROM inventory_lots WHERE expiry_date<DATE '2026-11-01';",
+   "why_hard": "폐기 대상 판정은 가용 재고 판정과 다르므로 격리 로트를 제외하거나 만료일 당일을 포함하면 안 된다."
+  },
+  {
+   "question": "2026-11-01 기준 전 창고의 가용 로트 중 SKU마다 SOP의 출고 우선순위로 첫 로트를 하나 고를 때, 첫 로트가 WH-DAE에 있는 SKU는 무엇인가요? (유통기한과 입고일이 모두 같으면 로트번호 오름차순을 적용하며, 최종 답: SKU 목록, 근거 섹션 ID)",
+   "gold_kind": "set_section",
+   "expected_tools": [
+    "search_sop",
+    "query_db"
+   ],
+   "verify": "「선입선출(FEFO) 출고 원칙」에서 유통기한 우선과 동률 시 입고일 우선을 확인한다. WITH r AS (SELECT sku,warehouse,ROW_NUMBER() OVER (PARTITION BY sku ORDER BY expiry_date,received_date,lot_no) AS pos FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01') SELECT array_agg(sku ORDER BY sku) FROM r WHERE pos=1 AND warehouse='WH-DAE';",
+   "why_hard": "WH-DAE 조건을 순위 계산 전에 걸면 전 창고에서 첫 번째인 로트가 아니라 해당 창고 안에서만 첫 번째인 로트를 고르게 된다."
+  },
+  {
+   "question": "2026-11-01에 반품 문의가 들어왔다고 가정하고 2026년 10월 판매 주문의 주문일을 출고일로 대신 쓰면, 필수 서류가 모두 갖춰졌다는 전제에서 SOP의 접수 기한을 충족하는 주문 ID는 몇 개인가요? (주문 ID가 같은 행 중 하나라도 기한을 충족하면 한 번만 세며, 최종 답: 주문 수, 근거 섹션 ID)",
+   "gold_kind": "number_section",
+   "expected_tools": [
+    "search_sop",
+    "query_db"
+   ],
+   "verify": "「반품 접수 가능 기간과 필수 서류」에서 출고 후 접수 가능 일수 :return_days와 경계 포함 여부를 확인한다. SELECT COUNT(DISTINCT order_id) FROM sales_orders WHERE order_date>=DATE '2026-11-01'-INTERVAL '1 month' AND order_date<DATE '2026-11-01' AND DATE '2026-11-01'-order_date<=:return_days;",
+   "why_hard": "스키마에 실제 출고일은 없으므로 명시된 대리 기준을 써야 하며, 주문 품목 행을 그대로 세면 중복된다."
+  },
+  {
+   "question": "2026-11-01 기준 SOP상 이미 지연된 미입고 발주 수량 합계가 가장 큰 SKU의 외부 결품 상태와 그 합계는 얼마인가요? (전 SKU를 비교해 지연 건이 없으면 합계를 0으로 두고, 동률은 SKU 오름차순으로 결정하며, 최종 답: 상태, 수량)",
+   "gold_kind": "status_number",
+   "expected_tools": [
+    "search_sop",
+    "query_db",
+    "get_shortage"
+   ],
+   "verify": "「미입고 발주 점검」에서 지연이 시작되는 날을 확인한다. WITH d AS (SELECT sku,SUM(quantity) AS qty FROM purchase_orders WHERE status='open' AND received_date IS NULL AND expected_date<DATE '2026-11-01' GROUP BY sku) SELECT p.generic_name,COALESCE(d.qty,0) AS delayed_qty FROM products p LEFT JOIN d USING (sku) ORDER BY delayed_qty DESC,p.sku LIMIT 1; 선택된 행의 generic_name을 그대로 get_shortage에 넘기고 summary_status와 delayed_qty를 대조한다.",
+   "why_hard": "예상 입고일 당일을 지연에서 제외하고 전체 발주를 SKU별로 합친 뒤, 1위 SKU의 정확한 성분명으로만 조회해야 한다."
+  },
+  {
+   "question": "2026-11-01 기준 전 창고 합산 가용 재고가 가장 많은 SKU의 외부 결품 상태와, SOP의 결품 재고 보호 제한만 적용했을 때 추가 영업 출고 가능 수량은 얼마인가요? (동률은 SKU 오름차순으로 결정하고 결품 중이 아니면 가용 재고 전량을 가능 수량으로 보며, 최종 답: 상태, 수량)",
+   "gold_kind": "status_number",
+   "expected_tools": [
+    "query_db",
+    "get_shortage",
+    "search_sop"
+   ],
+   "verify": "WITH a AS (SELECT sku,SUM(quantity) AS qty FROM inventory_lots WHERE lot_status='available' AND expiry_date>=DATE '2026-11-01' GROUP BY sku) SELECT p.generic_name,p.safety_stock,COALESCE(a.qty,0) AS available_qty FROM products p LEFT JOIN a USING (sku) ORDER BY available_qty DESC,p.sku LIMIT 1; 반환된 generic_name의 summary_status를 get_shortage로 확인한 뒤 그 상태에 적용되는 출고 제한을 「결품 품목 재고 보호」에서 확인한다. 결품 중이면 가용량에서 규정상 보존할 수량을 빼되 음수는 0으로 처리하고, 그 외에는 질문에 명시된 대로 가용량을 사용한다.",
+   "why_hard": "가용 재고 순위로 SKU를 먼저 선택하고, 외부 상태가 결품 중일 때에만 안전재고 보존 규칙을 적용해야 한다."
+  },
+  {
+   "question": "2026-11-01 직전 12개월 동안 판매 주문 수량 합계가 가장 큰 SKU를 비상 재고 지정 품목으로 가정하면, 그 SKU의 외부 결품 상태와 SOP상 별도 보유해야 할 비상 재고량은 얼마인가요? (주문 수량을 출고량 대신 쓰고 주문 없는 달도 평균에 포함하며, 동률은 SKU 오름차순으로 결정; 최종 답: 상태, 보유량 소수 둘째 자리)",
+   "gold_kind": "status_number",
+   "expected_tools": [
+    "search_sop",
+    "query_db",
+    "get_shortage"
+   ],
+   "verify": "「비상 재고 보유 수량 기준」의 평균 기간 :months와 보유 개월분 :coverage를 확인한다. WITH v AS (SELECT sku,SUM(quantity) AS qty FROM sales_orders WHERE order_date>=DATE '2026-11-01'-make_interval(months=>:months) AND order_date<DATE '2026-11-01' GROUP BY sku) SELECT p.generic_name,ROUND(COALESCE(v.qty,0)::numeric/:months*CAST(:coverage AS numeric),2) AS reserve_qty FROM products p LEFT JOIN v USING (sku) ORDER BY COALESCE(v.qty,0) DESC,p.sku LIMIT 1; 반환된 generic_name을 get_shortage에 넘겨 summary_status와 reserve_qty를 확인한다.",
+   "why_hard": "주문이 있었던 달만 평균 내거나 일반 안전재고를 더하면 수량이 틀리고, 외부 상태는 선정한 SKU의 정확한 성분명으로 별도 조회해야 한다."
+  }
+ ]
+}

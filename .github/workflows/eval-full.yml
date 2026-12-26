@@ -1,0 +1,60 @@
+name: eval-full
+
+on:
+  workflow_dispatch:
+    inputs:
+      approve_cost:
+        description: "전체 평가는 LLM을 약 225회 호출한다(입력 약 58.7만 토큰). 비용을 승인하면 체크"
+        type: boolean
+        default: false
+
+concurrency:
+  group: eval-full
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  full:
+    if: inputs.approve_cost
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      RUN_ID: full_${{ github.sha }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pharma_admin
+          POSTGRES_PASSWORD: local-dev-only
+          POSTGRES_DB: pharma
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U pharma_admin -d pharma"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.23"
+      - run: uv sync --frozen
+      - run: scripts/ci_restore_db.sh
+      - name: 전체 평가 실행
+        run: uv run python -m pharma_scm.evalset.run_eval --run-id "$RUN_ID" --strict
+      - name: 집계
+        run: |
+          uv run python -m pharma_scm.evalset.report "$RUN_ID" --json "data/runs/$RUN_ID/summary.json" > report.txt
+          cat report.txt
+          { echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: 결과 보관
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-${{ github.sha }}
+          path: data/runs/${{ env.RUN_ID }}
+          retention-days: 30

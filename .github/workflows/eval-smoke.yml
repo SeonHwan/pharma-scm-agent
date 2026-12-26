@@ -1,0 +1,33 @@
+name: eval-smoke
+
+on:
+  pull_request:
+    paths:
+      - "src/pharma_scm/agent/**"
+      - "src/pharma_scm/evalset/**"
+      - "src/pharma_scm/retrieval/**"
+      - "sop/**"
+      - "eval/**"
+      - "scripts/ci_restore_db.sh"
+      - "deploy/pharma.sql.gz"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/eval-smoke.yml"
+      - ".github/workflows/_checks.yml"
+
+concurrency:
+  group: eval-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/_checks.yml
+    with:
+      run_smoke: true
+      run_prefix: smoke
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
